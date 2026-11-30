@@ -453,4 +453,71 @@
     <string name="msg_vpn_password_desc">Sent only to ~/connect-vpn-termux.sh, never saved.</string>
     <string name="msg_restore_tabs_desc">Uncheck the tabs you don\'t want back.</string>
     <string name="msg_claude_usage_logged_out_action">Open %1$s</string>
+
+    <!-- Share settings between devices -->
+    <string name="title_settings_transfer">Settings transfer</string>
+    <string name="title_settings_export">Share settings</string>
+    <string name="title_settings_import">Import settings</string>
+    <string name="title_settings_passphrase">Passphrase</string>
+    <string name="action_settings_export_row">Share settings…</string>
+    <string name="msg_settings_export_row">Pick what to send to another device</string>
+    <string name="action_settings_import_row">Import settings…</string>
+    <string name="msg_settings_import_row">Apply settings shared from another device</string>
+    <string name="action_settings_share">Share…</string>
+    <string name="action_settings_save">Save as…</string>
+    <string name="action_settings_apply">Apply</string>
+    <string name="action_continue">Continue</string>
+    <string name="settings_header_choose">Choose what to share</string>
+    <string name="settings_header_keys">SSH keys 🔒</string>
+    <string name="settings_header_protect">Protection</string>
+    <string name="settings_header_from">From %1$s · %2$s</string>
+    <string name="settings_item_tabbar">Tab bar settings</string>
+    <string name="settings_item_emojis">Tab emojis</string>
+    <string name="settings_item_ai_models">AI models</string>
+    <string name="settings_item_termux">Termux settings &amp; extra keys</string>
+    <string name="settings_item_font">Font</string>
+    <string name="settings_item_snippets">Snippets</string>
+    <string name="settings_item_forwards">Port forwards</string>
+    <string name="settings_item_ssh">SSH hosts</string>
+    <string name="settings_item_key">Key %1$s</string>
+    <string name="settings_key_subtitle">Private key · the file is then encrypted</string>
+    <string name="settings_item_vpn">VPN script</string>
+    <string name="settings_item_bashrc">Shell startup (~/.bashrc)</string>
+    <string name="settings_encrypt">Encrypt with a passphrase</string>
+    <string name="settings_encrypt_desc">Always on when SSH keys are included</string>
+    <string name="settings_replaces">Replaces yours (a backup is kept)</string>
+    <string name="settings_new">New on this device</string>
+    <string name="hint_settings_passphrase">Passphrase</string>
+    <string name="hint_settings_passphrase_again">Passphrase again</string>
+    <string name="msg_settings_passphrase_new">Choose a passphrase. You\'ll type it on the other device; it isn\'t saved anywhere.</string>
+    <string name="msg_settings_passphrase_enter">This file is encrypted. Enter the passphrase it was shared with.</string>
+    <string name="msg_settings_passphrase_short">At least 8 characters</string>
+    <string name="msg_settings_passphrase_mismatch">The passphrases don\'t match</string>
+    <string name="msg_settings_wrong_passphrase">Wrong passphrase or damaged file</string>
+    <string name="msg_settings_building">Preparing…</string>
+    <string name="msg_settings_unlocking">Unlocking…</string>
+    <string name="msg_settings_nothing">Nothing to share here yet</string>
+    <string name="msg_settings_never">Never included: the Claude API key (sealed to this device, enter it again there), Claude logins, open tabs.</string>
+    <string name="msg_settings_backups">Replaced files are kept next to the new ones as .bak-date files.</string>
+    <string name="msg_settings_export_failed">Couldn\'t export: %1$s</string>
+    <string name="msg_settings_saved">Saved. Open it on the other device with ☰ → Import settings…</string>
+    <string name="msg_settings_not_bundle">That isn\'t a settings file from Share settings</string>
+    <string name="msg_settings_some_failed">Some items couldn\'t be applied: %1$s</string>
+    <plurals name="msg_settings_applied">
+        <item quantity="one">Applied %d item</item>
+        <item quantity="other">Applied %d items</item>
+    </plurals>
+    <plurals name="settings_count_settings">
+        <item quantity="one">%d setting</item>
+        <item quantity="other">%d settings</item>
+    </plurals>
+    <plurals name="settings_count_hosts">
+        <item quantity="one">%d host</item>
+        <item quantity="other">%d hosts</item>
+    </plurals>
+    <plurals name="settings_count_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+
 </resources>

@@ -364,6 +364,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         super.onActivityResult(requestCode, resultCode, data);
         // Gallery and camera results for the 📎 key
         com.termux.app.terminal.ImagePaste.onActivityResult(this, requestCode, resultCode, data);
+        com.termux.app.terminal.SettingsTransfer.onActivityResult(this, requestCode, resultCode, data);
     }
 
 

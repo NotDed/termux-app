@@ -368,6 +368,15 @@ public class TermuxSessionsTabBarController {
             sheet.dismiss();
             TabBarFeatures.showDialog(mActivity, this::applyFeatures);
         });
+
+        sheet.addLinkRow(mActivity.getString(R.string.action_settings_export_row), mActivity.getString(R.string.msg_settings_export_row), () -> {
+            sheet.dismiss();
+            SettingsTransfer.showExport(mActivity);
+        });
+        sheet.addLinkRow(mActivity.getString(R.string.action_settings_import_row), mActivity.getString(R.string.msg_settings_import_row), () -> {
+            sheet.dismiss();
+            SettingsTransfer.startImport(mActivity);
+        });
     }
 
     /** Start refreshing the VPN and forwards state while the activity is visible. */
