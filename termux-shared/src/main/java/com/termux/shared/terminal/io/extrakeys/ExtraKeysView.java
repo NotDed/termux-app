@@ -105,6 +105,20 @@ public final class ExtraKeysView extends GridLayout {
          */
         boolean performExtraKeyButtonHapticFeedback(View view, ExtraKeyButton buttonInfo, Button button);
 
+        /**
+         * This is called once for every use of a key, when the finger is lifted, unlike
+         * {@link #onExtraKeyButtonClick(View, ExtraKeyButton, Button)} which is called for every
+         * repeat and not for {@link #mSpecialButtons}.
+         *
+         * @param buttonInfo The key that was used, which is the popup one after a swipe up.
+         * @param row The row of the key, from 0.
+         * @param col The column of the key, from 0.
+         * @param how "tap", "hold" or "swipe".
+         * @param count How many times the key was sent, more than 1 if it repeated while held.
+         * @param modifiers The other modifier keys that were active, like "CTRL+ALT", or {@code null}.
+         */
+        default void onExtraKeyUsed(ExtraKeyButton buttonInfo, int row, int col, String how, int count, @Nullable String modifiers) {}
+
     }
 
 
@@ -386,6 +400,8 @@ public final class ExtraKeysView extends GridLayout {
         for (int row = 0; row < buttons.length; row++) {
             for (int col = 0; col < buttons[row].length; col++) {
                 final ExtraKeyButton buttonInfo = buttons[row][col];
+                final int keyRow = row;
+                final int keyCol = col;
 
                 final boolean isSpecial = isSpecialButton(buttonInfo);
                 ExtraKeyCapView button;
@@ -410,6 +426,8 @@ public final class ExtraKeysView extends GridLayout {
                     switch (event.getAction()) {
                         case MotionEvent.ACTION_DOWN:
                             button.setPressedVisual(true);
+                            // Sending a key turns the modifiers off, so remember them from before
+                            mModifiersOnDown = getActiveModifiers(buttonInfo);
                             if (!isSpecial)
                                 showPreview(button, buttonInfo.getDisplay());
                             // Start long press scheduled executors which will be stopped in next MotionEvent
@@ -436,12 +454,20 @@ public final class ExtraKeysView extends GridLayout {
                             button.setPressedVisual(false);
                             dismissPreview();
                             stopScheduledExecutors();
+                            if (mLongPressCount > 0)
+                                onExtraKeyUsed(buttonInfo, keyRow, keyCol, "hold", mLongPressCount);
                             return true;
 
                         case MotionEvent.ACTION_UP:
                             button.setPressedVisual(false);
                             dismissPreview();
                             stopScheduledExecutors();
+                            if (mPopupWindow != null) {
+                                if (buttonInfo.getPopup() != null)
+                                    onExtraKeyUsed(buttonInfo.getPopup(), keyRow, keyCol, "swipe", 1);
+                            } else {
+                                onExtraKeyUsed(buttonInfo, keyRow, keyCol, mLongPressCount > 0 ? "hold" : "tap", Math.max(1, mLongPressCount));
+                            }
                             // If ACTION_UP up was not from a repetitive key or was with a key with a popup button
                             if (mLongPressCount == 0 || mPopupWindow != null) {
                                 // Trigger popup button click if swipe up complete
@@ -475,6 +501,27 @@ public final class ExtraKeysView extends GridLayout {
     }
 
 
+
+    /** The modifiers that were active when the current touch began. */
+    @Nullable private String mModifiersOnDown;
+
+    /** The active modifier keys other than {@code pressed}, like "CTRL+ALT", or {@code null}. */
+    @Nullable
+    private String getActiveModifiers(ExtraKeyButton pressed) {
+        StringBuilder modifiers = new StringBuilder();
+        for (Map.Entry<SpecialButton, SpecialButtonState> entry : mSpecialButtons.entrySet()) {
+            String key = entry.getKey().getKey();
+            if (!entry.getValue().isActive || key.equals(pressed.getKey())) continue;
+            if (modifiers.length() > 0) modifiers.append('+');
+            modifiers.append(key);
+        }
+        return modifiers.length() == 0 ? null : modifiers.toString();
+    }
+
+    private void onExtraKeyUsed(ExtraKeyButton buttonInfo, int row, int col, String how, int count) {
+        if (mExtraKeysViewClient != null)
+            mExtraKeysViewClient.onExtraKeyUsed(buttonInfo, row, col, how, count, mModifiersOnDown);
+    }
 
     private void onExtraKeyButtonClick(View view, ExtraKeyButton buttonInfo, Button button) {
         if (mExtraKeysViewClient != null)

@@ -44,8 +44,10 @@ public class TermuxSessionsTabBarController {
     private static final int CLOSE_POLL_INTERVAL_MS = 50;
     private static final int CLOSE_POLL_MAX_TRIES = 60;
     private static final int SAVE_DEBOUNCE_MS = 1000;
-    /** Every tab has this width from the start, instead of stretching to fill the bar. */
+    /** Width of every tab in the bar shared with the keys. */
     private static final int TAB_WIDTH_DP = 60;
+    /** In their own bar this many tabs share the width, see {@link #tabWidth}. */
+    private static final int MAX_FITTED_TABS = 5;
 
     /** Quick picks in the emoji picker, 3 rows of 8. */
     private static final List<String> QUICK_EMOJIS = java.util.Arrays.asList(
@@ -99,6 +101,10 @@ public class TermuxSessionsTabBarController {
         };
         barRoot.setSwipeListener(swipe);
         bottomBar.setSwipeListener(swipe);
+        // The tabs share the bar's width, which changes when rotating and is unknown at first
+        bottomBar.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL) mHandler.post(this::update);
+        });
 
         // The VPN and forwards controllers get a detached view to style, and open their popups from
         // the tools key: their own keys are styled here like their tiles, and may be hidden
@@ -121,10 +127,16 @@ public class TermuxSessionsTabBarController {
         });
 
         mSshButton = barRoot.findViewById(R.id.ssh_hosts_tab_button);
-        mSshButton.setOnClickListener(this::showSshHostsPopup);
+        mSshButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "ssh");
+            showSshHostsPopup(v);
+        });
 
         mPasteImageButton = barRoot.findViewById(R.id.paste_image_tab_button);
-        mPasteImageButton.setOnClickListener(v -> ImagePaste.showPopup(mActivity, v));
+        mPasteImageButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "attach");
+            ImagePaste.showPopup(mActivity, v);
+        });
 
         mNewSessionButton = barRoot.findViewById(R.id.new_session_tab_button);
         mNewSessionButton.setOnClickListener(v -> {
@@ -137,18 +149,33 @@ public class TermuxSessionsTabBarController {
         });
 
         mVpnButton = barRoot.findViewById(R.id.vpn_tab_button);
-        mVpnButton.setOnClickListener(v -> mVpnToggleController.toggle());
+        mVpnButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "vpn");
+            mVpnToggleController.toggle();
+        });
 
         mForwardsButton = barRoot.findViewById(R.id.forwards_tab_button);
-        mForwardsButton.setOnClickListener(v -> mForwardsController.open());
+        mForwardsButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "forwards");
+            mForwardsController.open();
+        });
 
         mSnippetsButton = barRoot.findViewById(R.id.snippets_tab_button);
-        mSnippetsButton.setOnClickListener(this::showSnippetsPopup);
+        mSnippetsButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "snippets");
+            showSnippetsPopup(v);
+        });
 
         mAskAiButton = barRoot.findViewById(R.id.ask_ai_tab_button);
-        mAskAiButton.setOnClickListener(v -> ClaudeAiPanels.command(mActivity, mActivity.getCurrentSession()));
+        mAskAiButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "ai");
+            ClaudeAiPanels.command(mActivity, mActivity.getCurrentSession());
+        });
 
-        mToolsButton.setOnClickListener(v -> showToolsSheet());
+        mToolsButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "tools");
+            showToolsSheet();
+        });
 
         restyle();
     }
@@ -221,6 +248,12 @@ public class TermuxSessionsTabBarController {
         if (mTabsScroll.getParent() != bar) {
             ((ViewGroup) mTabsScroll.getParent()).removeView(mTabsScroll);
             bar.addView(mTabsScroll, 0);
+        }
+        // + stays in place while the tabs scroll in their own bar, and follows the last tab in the shared one
+        ViewGroup newSessionParent = bottom ? mBottomBar : (ViewGroup) mTabsContainer.getParent();
+        if (mNewSessionButton.getParent() != newSessionParent) {
+            ((ViewGroup) mNewSessionButton.getParent()).removeView(mNewSessionButton);
+            newSessionParent.addView(mNewSessionButton);
         }
         mBottomBar.setVisibility(bottom ? View.VISIBLE : View.GONE);
         mDivider.setVisibility(bottom ? View.GONE : View.VISIBLE);
@@ -476,10 +509,19 @@ public class TermuxSessionsTabBarController {
         mVpnToggleController.stopPolling();
         mHandler.removeCallbacks(mSaveRunnable);
         saveSessions();
+        KeyUsageLog.flush();
     }
 
     private void saveSessions() {
         SessionRestore.save(mActivity, mSessions);
+    }
+
+    /**
+     * The width of each tab in the bottom bar: all of them fit up to {@link #MAX_FITTED_TABS}, and
+     * with more the row scrolls and half of the next tab shows that it does.
+     */
+    static int tabWidth(int available, int count) {
+        return count > MAX_FITTED_TABS ? Math.round(available / (MAX_FITTED_TABS + 0.5f)) : available / Math.max(1, count);
     }
 
     /** Rebuild the tabs from the current sessions list. Must be called on the main thread. */
@@ -492,6 +534,11 @@ public class TermuxSessionsTabBarController {
         float density = mActivity.getResources().getDisplayMetrics().density;
         int padding = Math.round(4 * density);
         View currentTab = null;
+        int tabWidth = Math.round(TAB_WIDTH_DP * density);
+        if (mTabsScroll.getParent() == mBottomBar) {
+            int barWidth = mBottomBar.getWidth() > 0 ? mBottomBar.getWidth() : mActivity.getResources().getDisplayMetrics().widthPixels;
+            tabWidth = tabWidth(barWidth - mNewSessionButton.getLayoutParams().width, count);
+        }
 
         for (int i = 0; i < count; i++) {
             TermuxSession termuxSession = mSessions.get(i);
@@ -500,7 +547,7 @@ public class TermuxSessionsTabBarController {
 
             TextView tab = new TextView(mActivity);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                Math.round(TAB_WIDTH_DP * density), LinearLayout.LayoutParams.MATCH_PARENT);
+                tabWidth, LinearLayout.LayoutParams.MATCH_PARENT);
             tab.setLayoutParams(params);
             tab.setGravity(Gravity.CENTER);
             tab.setPadding(padding, 0, padding, 0);

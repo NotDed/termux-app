@@ -186,6 +186,8 @@ final class TabBarPopup {
 
     private PopupWindow mWindow;
     private Dialog mDialog;
+    /** Fills the dialog's window, with the sheet at its bottom and the keyboard's height as padding. */
+    private android.widget.FrameLayout mModalFrame;
     /** The anchor window's root view. */
     private View mRootView;
     private Runnable mOnDismiss;
@@ -1028,6 +1030,11 @@ final class TabBarPopup {
         }
     }
 
+    private android.widget.FrameLayout.LayoutParams modalParams() {
+        return new android.widget.FrameLayout.LayoutParams(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    }
+
     /** At most 85% of the screen, so it stays clear that the terminal is behind. */
     private int modalMaxHeight() {
         return Math.round(screenHeight() * 0.85f);
@@ -1044,23 +1051,43 @@ final class TabBarPopup {
         mSheetArea = sheetArea();
         hideKeyboard();
         addHandle(cancelable);
-        mDialog = new Dialog(mContext);
-        mDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        int width = sheetWidth();
-        int height = measureHeight(width, modalMaxHeight());
+        int height = measureHeight(sheetWidth(), modalMaxHeight());
         mRoot.mMaxHeight = modalMaxHeight();
-        mDialog.setContentView(mRoot);
+
+        // Android doesn't move small dialog windows above the keyboard, so this one covers the
+        // screen and makes room for the keyboard itself
+        mModalFrame = new android.widget.FrameLayout(mContext);
+        mModalFrame.addView(mRoot, modalParams());
+        mModalFrame.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top, bottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets space = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+                top = space.top;
+                bottom = space.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            v.setPadding(0, top + dp(8), 0, bottom);
+            return insets.consumeSystemWindowInsets();
+        });
+        if (cancelable) {
+            mModalFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            mModalFrame.setOnClickListener(v -> dismiss());
+        }
+
+        mDialog = new Dialog(mContext, R.style.TabBarSheetDialog);
+        mDialog.setContentView(mModalFrame);
         mDialog.setCancelable(cancelable);
-        mDialog.setCanceledOnTouchOutside(cancelable);
         mDialog.setOnDismissListener(d -> onDismissed());
         sShowing.add(this);
         Window window = mDialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(0));
-            window.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             window.setDimAmount(0.6f);
-            window.setWindowAnimations(R.style.TabBarSheetAnimation);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | (focusInput != null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                 : mHasInput ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
@@ -1095,8 +1122,7 @@ final class TabBarPopup {
             mWindow.update(0, bounds[2], bounds[0], bounds[1]);
         } else if (mDialog != null && mDialog.isShowing()) {
             mRoot.mMaxHeight = modalMaxHeight();
-            if (mDialog.getWindow() != null) mDialog.getWindow().setLayout(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT);
-            mRoot.requestLayout();
+            mRoot.setLayoutParams(modalParams());
         }
     }
 

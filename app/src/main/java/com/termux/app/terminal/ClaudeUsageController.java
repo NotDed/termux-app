@@ -75,7 +75,10 @@ public class ClaudeUsageController {
         mButton = button;
         migrateLegacyCache(activity);
         syncAccounts(ClaudeUsage.discoverAccounts(TermuxConstants.TERMUX_HOME_DIR_PATH));
-        mButton.setOnClickListener(v -> showPopup());
+        mButton.setOnClickListener(v -> {
+            KeyUsageLog.shortcut(mActivity, "usage");
+            showPopup();
+        });
         mButton.setOnLongClickListener(v -> {
             fetch();
             return true;
@@ -163,9 +166,13 @@ public class ClaudeUsageController {
             mButton.setForeground(icon);
         } else {
             mButton.setForeground(null);
-            mButton.setSingleLine(lines == 1);
-            if (lines > 1) mButton.setMaxLines(3);
-            mButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, lines > 1 ? 10 : 12);
+            mButton.setSingleLine(false);
+            mButton.setMaxLines(lines);
+            // Small enough to fit a line for each account, whatever the system's font size
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                mButton.setAutoSizeTextTypeUniformWithConfiguration(6, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            else
+                mButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, lines > 2 ? 8 : lines > 1 ? 10 : 12);
             mButton.setText(text);
         }
         mButton.setBackground(ExtraKeysStyle.keyRipple(mActivity,

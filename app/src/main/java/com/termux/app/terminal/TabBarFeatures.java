@@ -34,6 +34,9 @@ public final class TabBarFeatures {
     public static final String KEY_SNIPPETS = "key_snippets";
     public static final String KEY_ASK_AI = "key_ask_ai";
 
+    /** Keep a register of the extra keys and shortcuts used, see {@link KeyUsageLog}. */
+    public static final String RECORD_KEY_USE = "record_key_use";
+
     private static final String PREFS_NAME = "tabbar_features";
 
     private TabBarFeatures() {}
@@ -89,6 +92,8 @@ public final class TabBarFeatures {
                 prefs(context).edit().putBoolean(TAP_OPENS_KEYBOARD, checked).apply();
                 if (onChanged != null) onChanged.run();
             });
+
+        add(context, panel, RECORD_KEY_USE, R.string.feature_record_key_use, R.string.feature_record_key_use_desc, onChanged, null);
 
         panel.addHeader(context.getString(R.string.feature_group_sessions));
         add(context, panel, SESSION_RESTORE, R.string.feature_session_restore, R.string.feature_session_restore_desc, onChanged, null);

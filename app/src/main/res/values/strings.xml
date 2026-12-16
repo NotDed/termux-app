@@ -430,6 +430,8 @@
     <string name="feature_group_on_bar">On the bar</string>
     <string name="feature_tabs_at_bottom">Session tabs at the bottom</string>
     <string name="feature_tabs_at_bottom_desc">In their own row below the extra keys, with more shortcuts above</string>
+    <string name="feature_record_key_use">Record key use</string>
+    <string name="feature_record_key_use_desc">Special keys and shortcuts, never what you type · Documents/Termux/key-usage</string>
     <string name="feature_group_shortcuts">Shortcut row</string>
     <string name="feature_group_in_tools">In Tools ☰</string>
     <plurals name="msg_tools_forwards_active">
