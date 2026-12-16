@@ -110,10 +110,7 @@ public final class TabBarFeatures {
             com.termux.app.TermuxActivity activity = (com.termux.app.TermuxActivity) context;
             String key = ClaudeApiKeyStore.describe(context);
             panel.addLinkRow(context.getString(R.string.title_ai_key),
-                key != null ? key : context.getString(R.string.msg_ai_key_not_set), () -> {
-                    panel.dismiss();
-                    ClaudeAiPanels.showKeyEditor(activity, null);
-                });
+                key != null ? key : context.getString(R.string.msg_ai_key_not_set), () -> panel.navigate(() -> showDialog(context, onChanged), () -> ClaudeAiPanels.showKeyEditor(activity, null)));
             addModelRow(context, panel, ClaudeAssistant.PREF_MAIN_MODEL, R.string.feature_ai_main_model);
             addModelRow(context, panel, ClaudeAssistant.PREF_LIGHT_MODEL, R.string.feature_ai_light_model);
         }

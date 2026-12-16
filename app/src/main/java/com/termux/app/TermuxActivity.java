@@ -555,29 +555,19 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
     }
 
     /**
-     * Show a draft extra keys layout on the real extra keys row without saving it, for the extra
-     * keys editor. Returns false if the layout can't be parsed.
+     * Read an extra keys layout the way Termux does, for the extra keys editor.
+     *
+     * @return The keys by row, or {@code null} if the layout can't be used.
      */
-    public boolean previewExtraKeys(String layoutJson) {
+    @Nullable
+    public com.termux.shared.terminal.io.extrakeys.ExtraKeyButton[][] parseExtraKeys(String layoutJson) {
+        if (layoutJson == null) return null;
         try {
-            com.termux.shared.terminal.io.extrakeys.ExtraKeysInfo info = new com.termux.shared.terminal.io.extrakeys.ExtraKeysInfo(
-                layoutJson, getExtraKeysStyle(), com.termux.shared.terminal.io.extrakeys.ExtraKeysConstants.CONTROL_CHARS_ALIASES);
-            if (mExtraKeysView != null) mExtraKeysView.reload(info);
-            setTerminalToolbarHeight(info.getMatrix().length);
-            return true;
+            com.termux.shared.terminal.io.extrakeys.ExtraKeyButton[][] matrix = new com.termux.shared.terminal.io.extrakeys.ExtraKeysInfo(
+                layoutJson, getExtraKeysStyle(), com.termux.shared.terminal.io.extrakeys.ExtraKeysConstants.CONTROL_CHARS_ALIASES).getMatrix();
+            return matrix.length > 0 && matrix[0].length > 0 ? matrix : null;
         } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /** Whether a layout parses the way Termux reads it, so it is safe to save. */
-    public boolean isValidExtraKeys(String layoutJson) {
-        try {
-            com.termux.shared.terminal.io.extrakeys.ExtraKeysInfo info = new com.termux.shared.terminal.io.extrakeys.ExtraKeysInfo(
-                layoutJson, getExtraKeysStyle(), com.termux.shared.terminal.io.extrakeys.ExtraKeysConstants.CONTROL_CHARS_ALIASES);
-            return info.getMatrix().length > 0 && info.getMatrix()[0].length > 0;
-        } catch (Exception e) {
-            return false;
+            return null;
         }
     }
 
@@ -586,12 +576,6 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
             mProperties.getInternalPropertyValue(com.termux.shared.settings.properties.TermuxPropertyConstants.KEY_EXTRA_KEYS_STYLE, true);
         return style instanceof String ? (String) style
             : com.termux.shared.settings.properties.TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS_STYLE;
-    }
-
-    /** Show the saved extra keys again, after a preview. */
-    public void restoreExtraKeys() {
-        if (mExtraKeysView != null && mProperties != null) mExtraKeysView.reload(mProperties.getExtraKeysInfo());
-        setTerminalToolbarHeight();
     }
 
     /** Reload termux.properties and restyle, like termux-reload-settings. */

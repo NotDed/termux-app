@@ -1,61 +1,81 @@
 package com.termux.app.terminal;
 
 import android.app.Dialog;
-import android.graphics.Rect;
-import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
-import android.os.Build;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
+
 import com.termux.R;
 import com.termux.app.TermuxActivity;
 import com.termux.shared.settings.properties.TermuxPropertyConstants;
+import com.termux.shared.terminal.io.extrakeys.ExtraKeyButton;
 import com.termux.shared.terminal.io.extrakeys.ExtraKeysStyle;
 import com.termux.shared.termux.TermuxConstants;
+import com.termux.shared.view.KeyboardUtils;
 
 import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 
 /**
- * A screen to edit the extra keys, by hand or by asking Claude. It fills the space above the real
- * extra keys row, which shows the draft live. Nothing is written until Save; Cancel puts the saved
- * layout back.
+ * A full screen to edit the extra keys: drag them around, tap one to change it, or ask Claude.
+ * Further screens, like choosing what a key does, slide in over it. Nothing is written until Save.
  */
 final class ExtraKeysEditor {
 
-    private static final List<String> SPECIAL_KEYS = Arrays.asList(
-        "ESC", "TAB", "CTRL", "ALT", "SHIFT", "FN", "ENTER", "BKSP", "DEL", "INS",
-        "HOME", "END", "PGUP", "PGDN", "UP", "DOWN", "LEFT", "RIGHT", "SPACE", "PASTE",
-        "KEYBOARD", "DRAWER", "SCROLL", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12");
     private static final int MAX_UNDO = 20;
+    private static final int PAGE_MS = 220;
+    /** Combinations longer than this don't fit as steps in a row, and are edited as code. */
+    private static final int MAX_STEPS = 8;
+
+    private static final int MODE_KEY = 0;
+    private static final int MODE_TEXT = 1;
+    private static final int MODE_COMBINATION = 2;
+    private static final int MODE_CODE = 3;
 
     private final TermuxActivity mActivity;
     private final File mFile;
+    private final boolean mKeyboardWasOpen;
+    /** The panel this was opened from, or null. */
+    @Nullable private final TabBarPopup.Back mBack;
+
     private Dialog mDialog;
-    private final LinearLayout mRowsView;
-    private final TextView mStatus;
-    private final TextView mUndoButton;
-    private final Deque<List<List<ExtraKeysFile.Key>>> mUndo = new ArrayDeque<>();
+    private FrameLayout mFrame;
+    private final Deque<View> mPages = new ArrayDeque<>();
+    private ExtraKeysGrid mGrid;
+    private TabBarPopup mOptions;
+    private View mUndoButton;
+
     private List<List<ExtraKeysFile.Key>> mLayout;
-    private boolean mSaved;
+    private String mSavedJson;
+    private final Deque<List<List<ExtraKeysFile.Key>>> mUndo = new ArrayDeque<>();
+    /** The selected key, or the whole row with index -1, or nothing with row -1. */
+    private int mRow = -1;
+    private int mIndex = -1;
+    /** The result of the last action, shown until the next one. */
+    @Nullable private String mMessage;
+    private TabBarPopup.Kind mMessageKind = TabBarPopup.Kind.INFO;
 
     static void show(TermuxActivity activity) {
         new ExtraKeysEditor(activity).open();
@@ -63,6 +83,8 @@ final class ExtraKeysEditor {
 
     private ExtraKeysEditor(TermuxActivity activity) {
         mActivity = activity;
+        mKeyboardWasOpen = TabBarPopup.takeKeyboard();
+        mBack = TabBarPopup.takeBack();
         mFile = !TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE.isFile() && TermuxConstants.TERMUX_PROPERTIES_SECONDARY_FILE.isFile()
             ? TermuxConstants.TERMUX_PROPERTIES_SECONDARY_FILE : TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE;
 
@@ -75,174 +97,182 @@ final class ExtraKeysEditor {
                 mLayout = ExtraKeysFile.parse(TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS);
             } catch (Exception ignored) {}
         }
-
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
-        root.setPadding(dp(14), dp(12), dp(14), dp(10));
-
-        TextView title = text(activity.getString(R.string.title_extra_keys_editor), 18, ExtraKeysStyle.KEY_TEXT_COLOR);
-        title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
-        TextView subtitle = text(activity.getString(R.string.msg_extra_keys_editor, shortPath(mFile)), 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
-        subtitle.setPadding(0, dp(2), 0, dp(8));
-        root.addView(subtitle);
-
-        ScrollView scroll = new ScrollView(activity);
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        mRowsView = new LinearLayout(activity);
-        mRowsView.setOrientation(LinearLayout.VERTICAL);
-        content.addView(mRowsView);
-
-        TextView addRow = button(activity.getString(R.string.action_extra_keys_add_row), false);
-        addRow.setOnClickListener(v -> change(layout -> layout.add(new ArrayList<>(Arrays.asList(newKey("ESC"))))));
-        LinearLayout.LayoutParams addRowParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        addRowParams.topMargin = dp(6);
-        content.addView(addRow, addRowParams);
-
-        if (ClaudeAiPanels.isEnabled(activity)) content.addView(buildClaudeBox());
-
-        mStatus = text("", 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
-        mStatus.setPadding(0, dp(6), 0, dp(6));
-        root.addView(mStatus);
-
-        LinearLayout bar = new LinearLayout(activity);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        mUndoButton = button(activity.getString(R.string.action_undo), false);
-        mUndoButton.setOnClickListener(v -> undo());
-        bar.addView(mUndoButton);
-        View spacer = new View(activity);
-        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView cancel = button(activity.getString(R.string.action_cancel), false);
-        cancel.setOnClickListener(v -> mDialog.dismiss());
-        bar.addView(cancel);
-        TextView save = button(activity.getString(R.string.action_save), true);
-        save.setOnClickListener(v -> save());
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        saveParams.leftMargin = dp(8);
-        bar.addView(save, saveParams);
-        root.addView(bar);
-
-        mDialog = new Dialog(activity);
-        mDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        mDialog.setContentView(root);
-        mDialog.setCanceledOnTouchOutside(false);
+        mSavedJson = toJson(mLayout);
     }
 
+    // ---- The window and its pages ----
+
     private void open() {
-        com.termux.shared.view.KeyboardUtils.hideSoftKeyboard(mActivity, mActivity.getWindow().getDecorView());
+        KeyboardUtils.hideSoftKeyboard(mActivity, mActivity.getWindow().getDecorView());
+        mFrame = new FrameLayout(mActivity);
+        mFrame.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
+        TabBarPopup.padForSystem(mFrame, 0);
+
+        mDialog = new Dialog(mActivity, R.style.TabBarSheetDialog) {
+            @Override
+            public void onBackPressed() {
+                back();
+            }
+        };
+        mDialog.setContentView(mFrame);
         Window window = mDialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(ExtraKeysStyle.PANEL_COLOR));
-            window.setGravity(Gravity.TOP);
+            TabBarPopup.coverScreen(window);
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
+        mDialog.setOnDismissListener(d -> TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen));
+        addMainPage();
         try {
             mDialog.show();
         } catch (Exception e) {
             return;
         }
-        renderRows();
-        preview();
-        // The row moves down when the keyboard finishes closing
-        View toolbar = mActivity.findViewById(R.id.terminal_toolbar_view_pager);
-        View.OnLayoutChangeListener fit = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            if (t != oldT) fitAboveExtraKeys();
-        };
-        toolbar.addOnLayoutChangeListener(fit);
-        mDialog.setOnDismissListener(d -> {
-            toolbar.removeOnLayoutChangeListener(fit);
-            // Leaving without saving puts the saved layout back on the real row
-            if (!mSaved) mActivity.restoreExtraKeys();
-        });
+        mFrame.setTranslationY(mActivity.getResources().getDisplayMetrics().heightPixels);
+        mFrame.animate().translationY(0).setDuration(PAGE_MS).setInterpolator(new DecelerateInterpolator(2f));
     }
 
-    /** Size the screen to end right above the extra keys row, so the live preview stays visible. */
-    private void fitAboveExtraKeys() {
-        Window window = mDialog.getWindow();
-        View toolbar = mActivity.findViewById(R.id.terminal_toolbar_view_pager);
-        if (window == null || toolbar == null) return;
-        toolbar.post(() -> {
-            int[] location = new int[2];
-            toolbar.getLocationOnScreen(location);
-            Rect frame = new Rect();
-            mActivity.getWindow().getDecorView().getWindowVisibleDisplayFrame(frame);
-            int height = location[1] - frame.top;
-            if (toolbar.getVisibility() != View.VISIBLE || height <= dp(200))
-                height = Math.round(frame.height() * 0.7f);
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height);
-        });
+    /** Add a page with a title bar over the others. {@code actions} go at the end of the bar. */
+    private void addPage(String title, View content, View... actions) {
+        LinearLayout page = new LinearLayout(mActivity);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
+        page.setClickable(true);
+
+        LinearLayout bar = new LinearLayout(mActivity);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(4), dp(12), dp(4));
+        bar.addView(iconButton(R.drawable.ic_tb_back, R.string.action_back, this::back), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView titleView = new TextView(mActivity);
+        titleView.setText(title);
+        titleView.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        titleView.setPadding(dp(8), 0, dp(8), 0);
+        bar.addView(titleView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        for (View action : actions) bar.addView(action);
+        page.addView(bar);
+
+        ScrollView scroll = new ScrollView(mActivity);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        boolean first = mPages.isEmpty();
+        mPages.push(page);
+        mFrame.addView(page);
+        if (first) return;
+        page.setTranslationX(mFrame.getWidth());
+        page.animate().translationX(0).setDuration(PAGE_MS).setInterpolator(new DecelerateInterpolator(2f));
     }
 
-    // ---- Changes, preview, undo, save ----
+    private void closePage() {
+        if (mPages.size() < 2) return;
+        View page = mPages.pop();
+        KeyboardUtils.hideSoftKeyboard(mActivity, page);
+        page.animate().translationX(mFrame.getWidth()).setDuration(PAGE_MS).withEndAction(() -> mFrame.removeView(page));
+    }
+
+    private void back() {
+        if (mPages.size() > 1) closePage();
+        else if (!hasChanges()) close(true);
+        else confirmLeaving();
+    }
+
+    private boolean hasChanges() {
+        String json = toJson(mLayout);
+        return json != null && !json.equals(mSavedJson);
+    }
+
+    private void confirmLeaving() {
+        TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.title_extra_keys_unsaved));
+        panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_extra_keys_unsaved), null, null);
+        panel.addButtons(
+            new TabBarPopup.Button(mActivity.getString(R.string.action_discard), TabBarPopup.Button.TEXT, () -> {
+                panel.dismiss();
+                close(true);
+            }),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_keep_editing), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, () -> {
+                panel.dismiss();
+                save();
+            }));
+        panel.showModal(true, null);
+    }
+
+    private void close(boolean goBack) {
+        if (goBack && mBack != null) {
+            TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen);
+            // Shown under this screen, which then uncovers it
+            TabBarPopup.goBack(mBack);
+            mDialog.setOnDismissListener(null);
+        }
+        mDialog.dismiss();
+    }
+
+    private void save() {
+        String json = toJson(mLayout);
+        if (json == null || mActivity.parseExtraKeys(json) == null) {
+            showMessage(TabBarPopup.Kind.ERROR, mActivity.getString(R.string.msg_extra_keys_invalid));
+            return;
+        }
+        try {
+            ExtraKeysFile.write(mFile, new File(mFile.getPath() + ".before-editor"), mLayout);
+        } catch (Exception e) {
+            showMessage(TabBarPopup.Kind.ERROR, mActivity.getString(R.string.msg_extra_keys_save_failed, e.getClass().getSimpleName()));
+            return;
+        }
+        close(false);
+        mActivity.reloadStyling();
+    }
+
+    // ---- Changes and undo ----
 
     private interface Change {
-        void apply(List<List<ExtraKeysFile.Key>> layout);
+        /** Change the layout, and return what to select after as {row, index}, or null for nothing. */
+        @Nullable int[] apply(List<List<ExtraKeysFile.Key>> layout);
     }
 
     /** Apply a change to a copy of the draft; keep it only if Termux can read the result. */
     private void change(Change change) {
         List<List<ExtraKeysFile.Key>> next = ExtraKeysFile.copy(mLayout);
-        change.apply(next);
-        next.removeIf(List::isEmpty);
-        setLayout(next, true);
+        int[] selection = change.apply(next);
+        setLayout(next, selection);
     }
 
-    private boolean setLayout(List<List<ExtraKeysFile.Key>> next, boolean remember) {
+    private boolean setLayout(List<List<ExtraKeysFile.Key>> next, @Nullable int[] selection) {
         String json = toJson(next);
-        if (json == null || next.isEmpty() || !mActivity.isValidExtraKeys(json)) {
-            mStatus.setText(mActivity.getString(R.string.msg_extra_keys_invalid));
-            mStatus.setTextColor(TabBarPopup.DOT_RED);
+        if (json == null || mActivity.parseExtraKeys(json) == null) {
+            showMessage(TabBarPopup.Kind.ERROR, mActivity.getString(R.string.msg_extra_keys_invalid));
             return false;
         }
-        if (remember) {
-            mUndo.push(ExtraKeysFile.copy(mLayout));
-            while (mUndo.size() > MAX_UNDO) mUndo.removeLast();
-        }
+        mUndo.push(mLayout);
+        while (mUndo.size() > MAX_UNDO) mUndo.removeLast();
         mLayout = next;
-        mStatus.setText("");
-        renderRows();
-        preview();
+        mMessage = null;
+        select(selection == null ? -1 : selection[0], selection == null ? -1 : selection[1]);
         return true;
     }
 
     private void undo() {
         if (mUndo.isEmpty()) return;
         mLayout = mUndo.pop();
-        renderRows();
-        preview();
+        mMessage = null;
+        select(-1, -1);
     }
 
-    private void preview() {
-        String json = toJson(mLayout);
-        if (json != null) mActivity.previewExtraKeys(json);
-        mUndoButton.setAlpha(mUndo.isEmpty() ? 0.4f : 1f);
-        fitAboveExtraKeys();
+    private void select(int row, int index) {
+        mRow = row;
+        mIndex = index;
+        render();
     }
 
-    private void save() {
-        String json = toJson(mLayout);
-        if (json == null || !mActivity.isValidExtraKeys(json)) {
-            mStatus.setText(mActivity.getString(R.string.msg_extra_keys_invalid));
-            mStatus.setTextColor(TabBarPopup.DOT_RED);
-            return;
-        }
-        try {
-            ExtraKeysFile.write(mFile, new File(mFile.getPath() + ".before-editor"), mLayout);
-        } catch (Exception e) {
-            mStatus.setText(mActivity.getString(R.string.msg_extra_keys_save_failed, e.getClass().getSimpleName()));
-            mStatus.setTextColor(TabBarPopup.DOT_RED);
-            return;
-        }
-        mSaved = true;
-        mDialog.dismiss();
-        mActivity.reloadStyling();
+    private void showMessage(TabBarPopup.Kind kind, String message) {
+        mMessage = message;
+        mMessageKind = kind;
+        render();
     }
 
     private static String toJson(List<List<ExtraKeysFile.Key>> layout) {
@@ -253,347 +283,474 @@ final class ExtraKeysEditor {
         }
     }
 
-    // ---- The grid ----
+    // ---- The main page ----
 
-    private void renderRows() {
-        mRowsView.removeAllViews();
-        for (int r = 0; r < mLayout.size(); r++) {
-            final int row = r;
-            LinearLayout header = new LinearLayout(mActivity);
-            header.setOrientation(LinearLayout.HORIZONTAL);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setPadding(0, dp(r == 0 ? 0 : 10), 0, dp(4));
-            TextView label = text(mActivity.getString(R.string.label_extra_keys_row, r + 1), 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
-            label.setTypeface(null, Typeface.BOLD);
-            header.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            if (r > 0) header.addView(small("↑", () -> change(l -> l.add(row - 1, l.remove(row)))));
-            if (r < mLayout.size() - 1) header.addView(small("↓", () -> change(l -> l.add(row + 1, l.remove(row)))));
-            if (mLayout.size() > 1) header.addView(small("✕", () -> change(l -> l.remove(row))));
-            mRowsView.addView(header);
-
-            HorizontalScrollView strip = new HorizontalScrollView(mActivity);
-            strip.setHorizontalScrollBarEnabled(false);
-            strip.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            LinearLayout keys = new LinearLayout(mActivity);
-            keys.setOrientation(LinearLayout.HORIZONTAL);
-            strip.addView(keys);
-            List<ExtraKeysFile.Key> rowKeys = mLayout.get(r);
-            for (int k = 0; k < rowKeys.size(); k++) {
-                final int index = k;
-                ExtraKeysFile.Key key = rowKeys.get(k);
-                TextView chip = keyChip(key.label(), key.popup != null);
-                chip.setOnClickListener(v -> editKey(row, index));
-                keys.addView(chip, new LinearLayout.LayoutParams(dp(52), dp(42)));
+    private void addMainPage() {
+        mGrid = new ExtraKeysGrid(mActivity, true, new ExtraKeysGrid.Listener() {
+            @Override
+            public void onTap(int row, int index) {
+                mMessage = null;
+                if (row == mRow && index == mIndex) select(-1, -1);
+                else select(row, index);
             }
-            TextView add = keyChip("＋", false);
-            add.setTextColor(ExtraKeysStyle.ACCENT_COLOR);
-            add.setOnClickListener(v -> editKey(row, -1));
-            keys.addView(add, new LinearLayout.LayoutParams(dp(44), dp(42)));
-            mRowsView.addView(strip);
-        }
+
+            @Override
+            public void onMove(int fromRow, int fromIndex, int toRow, int toIndex) {
+                change(layout -> ExtraKeysMacro.move(layout, fromRow, fromIndex, toRow, toIndex));
+            }
+
+            @Override
+            public void onRowTap(int row) {
+                onTap(row, -1);
+            }
+
+            @Override
+            public void onRowMove(int fromRow, int toRow) {
+                change(layout -> {
+                    layout.add(toRow, layout.remove(fromRow));
+                    return new int[]{toRow, -1};
+                });
+            }
+        });
+        mOptions = new TabBarPopup(mActivity, null);
+
+        LinearLayout content = new LinearLayout(mActivity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams gridParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gridParams.setMargins(dp(4), dp(8), dp(4), dp(4));
+        content.addView(mGrid, gridParams);
+        content.setClipChildren(false);
+        content.addView(mOptions.content());
+
+        mUndoButton = iconButton(R.drawable.ic_tb_undo, R.string.action_undo, this::undo);
+        mUndoButton.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView save = new TextView(mActivity);
+        save.setText(R.string.action_save);
+        save.setTextColor(ExtraKeysStyle.ON_ACCENT_TEXT_COLOR);
+        save.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        save.setTypeface(null, android.graphics.Typeface.BOLD);
+        save.setGravity(Gravity.CENTER);
+        save.setPadding(dp(18), 0, dp(18), 0);
+        save.setBackground(TabBarPopup.pill(ExtraKeysStyle.ACCENT_COLOR, dp(20), ExtraKeysStyle.ON_ACCENT_TEXT_COLOR));
+        save.setOnClickListener(v -> save());
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+        saveParams.leftMargin = dp(4);
+        save.setLayoutParams(saveParams);
+
+        addPage(mActivity.getString(R.string.title_extra_keys_editor), content, mUndoButton, save);
+        render();
     }
 
-    // ---- Editing one key ----
-
-    /** Edit key {@code index} of {@code row}, or add a new one at the end when index is -1. */
-    private void editKey(int row, int index) {
-        ExtraKeysFile.Key key = index < 0 ? newKey("") : mLayout.get(row).get(index).copy();
-        showKeyPanel(key, index < 0, false, edited -> change(layout -> {
-            if (index < 0) layout.get(row).add(edited);
-            else layout.get(row).set(index, edited);
-        }), index < 0 ? null : new KeyActions() {
-            public void move(int delta) {
-                int target = index + delta;
-                if (target < 0 || target >= mLayout.get(row).size()) return;
-                change(layout -> layout.get(row).add(target, layout.get(row).remove(index)));
+    /** Show the draft's keys as they will look, and the options for what is selected. */
+    private void render() {
+        ExtraKeyButton[][] buttons = mActivity.parseExtraKeys(toJson(mLayout));
+        List<List<ExtraKeysGrid.Cell>> cells = new ArrayList<>();
+        for (int r = 0; r < mLayout.size(); r++) {
+            List<ExtraKeysGrid.Cell> row = new ArrayList<>();
+            for (int k = 0; k < mLayout.get(r).size(); k++) {
+                ExtraKeyButton button = buttons == null ? null : buttons[r][k];
+                row.add(button == null ? new ExtraKeysGrid.Cell(mLayout.get(r).get(k).label(), null)
+                    : new ExtraKeysGrid.Cell(button.getDisplay(), button.getPopup() == null ? null : button.getPopup().getDisplay()));
             }
+            cells.add(row);
+        }
+        mGrid.setRows(cells, mActivity.getProperties().shouldExtraKeysTextBeAllCaps(), mRow, mIndex);
+        mUndoButton.setAlpha(mUndo.isEmpty() ? 0.35f : 1f);
+        mUndoButton.setEnabled(!mUndo.isEmpty());
 
-            public void delete() {
-                change(layout -> layout.get(row).remove(index));
-            }
+        mOptions.clearRows();
+        List<String> actions = new ArrayList<>(Arrays.asList(mActivity.getString(R.string.action_extra_keys_add_key),
+            mActivity.getString(R.string.action_extra_keys_add_row)));
+        if (ClaudeAiPanels.isEnabled(mActivity)) actions.add(mActivity.getString(R.string.tile_ask_ai));
+        mOptions.addChoices(actions, actions.size(), i -> false, i -> {
+            if (i == 0) addKey(false);
+            else if (i == 1) addKey(true);
+            else showAskPage();
+        });
+        if (mMessage != null) mOptions.addMessage(mMessageKind, mMessage, null, null);
+        if (mRow >= 0 && mIndex >= 0) addKeyOptions(cells.get(mRow).get(mIndex).label);
+        else if (mRow >= 0) addRowOptions();
+        else mOptions.addFooter(mActivity.getString(R.string.msg_extra_keys_help));
+    }
+
+    private void addKeyOptions(String shownLabel) {
+        final int row = mRow, index = mIndex;
+        ExtraKeysFile.Key key = mLayout.get(row).get(index);
+        mOptions.addHeader(mActivity.getString(R.string.label_extra_keys_selected, shownLabel));
+        mOptions.addLinkRow(R.drawable.ic_tb_keyboard, mActivity.getString(R.string.label_extra_keys_does),
+            ExtraKeysMacro.describe(key.key, key.macro), () ->
+                showActionPage(mActivity.getString(R.string.label_extra_keys_does), key.copy(), null, edited -> setKey(row, index, edited)));
+        mOptions.addLinkRow(R.drawable.ic_tb_edit, mActivity.getString(R.string.label_extra_keys_label),
+            key.display.isEmpty() ? mActivity.getString(R.string.msg_extra_keys_label_auto, shownLabel) : key.display, () -> showLabelPage(row, index));
+        mOptions.addLinkRow(R.drawable.ic_tb_share, mActivity.getString(R.string.label_extra_keys_popup),
+            key.popup == null ? mActivity.getString(R.string.msg_extra_keys_no_popup) : ExtraKeysMacro.describe(key.popup.key, key.popup.macro), () -> {
+                Runnable remove = key.popup == null ? null : () -> {
+                    ExtraKeysFile.Key edited = key.copy();
+                    edited.popup = null;
+                    setKey(row, index, edited);
+                };
+                showActionPage(mActivity.getString(R.string.title_extra_keys_popup), key.popup == null ? new ExtraKeysFile.Key() : key.popup.copy(), remove, popup -> {
+                    ExtraKeysFile.Key edited = key.copy();
+                    edited.popup = popup;
+                    setKey(row, index, edited);
+                });
+            });
+        mOptions.addButtons(
+            new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_duplicate), TabBarPopup.Button.TEXT, () -> change(layout -> {
+                layout.get(row).add(index + 1, key.copy());
+                return new int[]{row, index + 1};
+            })),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_delete), TabBarPopup.Button.DANGER, () -> change(layout -> {
+                layout.get(row).remove(index);
+                if (layout.get(row).isEmpty()) layout.remove(row);
+                return null;
+            })));
+    }
+
+    private void addRowOptions() {
+        final int row = mRow;
+        mOptions.addHeader(mActivity.getString(R.string.label_extra_keys_row, row + 1));
+        mOptions.addFooter(mActivity.getString(R.string.msg_extra_keys_row_help));
+        mOptions.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_delete_row), TabBarPopup.Button.DANGER, () -> change(layout -> {
+            layout.remove(row);
+            return null;
+        })));
+    }
+
+    private void setKey(int row, int index, ExtraKeysFile.Key key) {
+        change(layout -> {
+            layout.get(row).set(index, key);
+            return new int[]{row, index};
         });
     }
 
-    private interface KeyActions {
-        void move(int delta);
-        void delete();
+    /** Choose what a new key does, then add it after the selected one, or in a row of its own. */
+    private void addKey(boolean newRow) {
+        showActionPage(mActivity.getString(R.string.title_extra_keys_new), new ExtraKeysFile.Key(), null, key -> change(layout -> {
+            if (newRow || layout.isEmpty()) {
+                layout.add(new ArrayList<>(Collections.singletonList(key)));
+                return new int[]{layout.size() - 1, 0};
+            }
+            int row = mRow >= 0 ? mRow : layout.size() - 1;
+            int index = mRow >= 0 && mIndex >= 0 ? mIndex + 1 : layout.get(row).size();
+            layout.get(row).add(index, key);
+            return new int[]{row, index};
+        }));
     }
+
+    private void showLabelPage(int row, int index) {
+        ExtraKeysFile.Key key = mLayout.get(row).get(index).copy();
+        TabBarPopup page = new TabBarPopup(mActivity, null);
+        EditText[] input = new EditText[1];
+        Runnable done = () -> {
+            key.display = input[0].getText().toString().trim();
+            closePage();
+            setKey(row, index, key);
+        };
+        input[0] = page.addInput(mActivity.getString(R.string.msg_extra_keys_hint_label), key.display, false, done);
+        page.addFooter(mActivity.getString(R.string.msg_extra_keys_label_help));
+        page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_done), TabBarPopup.Button.PRIMARY, done));
+        addPage(mActivity.getString(R.string.label_extra_keys_label), page.content());
+        focus(input[0]);
+    }
+
+    // ---- Choosing what a key does ----
 
     private interface OnKey {
         void done(ExtraKeysFile.Key key);
     }
 
-    /** Edit a key: key name, macro or text to type, its label, and its swipe-up key. */
-    private void showKeyPanel(ExtraKeysFile.Key key, boolean isNew, boolean isPopup, OnKey onDone, KeyActions actions) {
-        TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(isPopup ? R.string.title_extra_keys_popup
-            : isNew ? R.string.title_extra_keys_new : R.string.title_extra_keys_edit));
-        int[] mode = {key.isMacro() ? (macroToText(key.macro) != null ? 2 : 1) : 0};
-        boolean[] enter = {key.isMacro() && key.macro.endsWith(" ENTER")};
-        buildKeyPanel(panel, key, mode, enter, isPopup, onDone, actions);
-        panel.showModal(true, null);
-    }
+    /** The state of the page that chooses what a key does. */
+    private final class ActionPage {
+        final TabBarPopup page = new TabBarPopup(mActivity, null);
+        final ExtraKeysFile.Key key;
+        final OnKey onDone;
+        @Nullable final Runnable onRemove;
+        /** The label follows what the key does until the user sets one. */
+        final boolean autoLabel;
+        int mode;
+        List<ExtraKeysMacro.Step> steps;
+        int step;
 
-    private void buildKeyPanel(TabBarPopup panel, ExtraKeysFile.Key key, int[] mode, boolean[] enter, boolean isPopup,
-                               OnKey onDone, KeyActions actions) {
-        panel.clearRows();
-        String[] modes = {mActivity.getString(R.string.label_extra_keys_mode_key),
-            mActivity.getString(R.string.label_extra_keys_mode_macro), mActivity.getString(R.string.label_extra_keys_mode_text)};
-
-        EditText[] value = new EditText[1];
-        panel.addSegments(modes, mode[0], selected -> {
-            readInto(key, mode[0], value[0], enter[0]);
-            mode[0] = selected;
-            buildKeyPanel(panel, key, mode, enter, isPopup, onDone, actions);
-            panel.relayout();
-        });
-
-        String initial;
-        int hint;
-        if (mode[0] == 0) {
-            initial = key.isMacro() ? "" : key.key;
-            hint = R.string.msg_extra_keys_hint_key;
-        } else if (mode[0] == 1) {
-            initial = key.macro;
-            hint = R.string.msg_extra_keys_hint_macro;
-        } else {
-            String text = macroToText(key.macro);
-            initial = text != null ? text : "";
-            hint = R.string.msg_extra_keys_hint_text;
-        }
-        value[0] = panel.addInput(mActivity.getString(hint), initial, false, null);
-
-        if (mode[0] == 0) {
-            panel.addGrid(SPECIAL_KEYS, 5, name -> value[0].setText(name));
-        } else if (mode[0] == 2) {
-            panel.addCheckRow(mActivity.getString(R.string.label_extra_keys_press_enter), null, enter[0], checked -> enter[0] = checked);
-        } else {
-            panel.addFooter(mActivity.getString(R.string.msg_extra_keys_macro_help));
+        ActionPage(ExtraKeysFile.Key key, @Nullable Runnable onRemove, OnKey onDone) {
+            this.key = key;
+            this.onRemove = onRemove;
+            this.onDone = onDone;
+            autoLabel = key.display.isEmpty() || (key.isMacro() && key.display.equals(ExtraKeysMacro.suggestLabel(key.macro)));
+            steps = ExtraKeysMacro.parse(key.macro);
+            mode = !key.isMacro() ? MODE_KEY : ExtraKeysMacro.toText(key.macro) != null ? MODE_TEXT
+                : steps.size() > MAX_STEPS ? MODE_CODE : MODE_COMBINATION;
         }
 
-        EditText label = panel.addInput(mActivity.getString(R.string.msg_extra_keys_hint_label), key.display, false, null);
-
-        if (!isPopup) {
-            String popupText = key.popup == null ? mActivity.getString(R.string.msg_extra_keys_no_popup) : key.popup.label();
-            panel.addLinkRow(mActivity.getString(R.string.label_extra_keys_popup), popupText, () -> {
-                readInto(key, mode[0], value[0], enter[0]);
-                key.display = label.getText().toString().trim();
-                ExtraKeysFile.Key popup = key.popup != null ? key.popup.copy() : newKey("");
-                showKeyPanel(popup, key.popup == null, true, edited -> {
-                    key.popup = edited.isMacro() || !edited.key.isEmpty() ? edited : null;
-                    buildKeyPanel(panel, key, mode, enter, false, onDone, actions);
-                    panel.relayout();
-                }, key.popup == null ? null : new KeyActions() {
-                    public void move(int delta) {}
-                    public void delete() {
-                        key.popup = null;
-                        buildKeyPanel(panel, key, mode, enter, false, onDone, actions);
-                        panel.relayout();
-                    }
-                });
-            });
-        }
-
-        List<TabBarPopup.Button> buttons = new ArrayList<>();
-        if (actions != null && !isPopup) {
-            buttons.add(new TabBarPopup.Button("◀", TabBarPopup.Button.TEXT, () -> { panel.dismiss(); actions.move(-1); }));
-            buttons.add(new TabBarPopup.Button("▶", TabBarPopup.Button.TEXT, () -> { panel.dismiss(); actions.move(1); }));
-        }
-        if (actions != null)
-            buttons.add(new TabBarPopup.Button(mActivity.getString(R.string.action_delete), TabBarPopup.Button.DANGER, () -> { panel.dismiss(); actions.delete(); }));
-        buttons.add(new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss));
-        buttons.add(new TabBarPopup.Button(mActivity.getString(R.string.action_done), TabBarPopup.Button.PRIMARY, () -> {
-            readInto(key, mode[0], value[0], enter[0]);
-            key.display = label.getText().toString().trim();
-            if (!key.isMacro() && key.key.isEmpty()) {
-                value[0].setError(mActivity.getString(R.string.msg_extra_keys_empty));
-                return;
-            }
-            panel.dismiss();
-            onDone.done(key);
-        }));
-        panel.addButtons(buttons.toArray(new TabBarPopup.Button[0]));
-    }
-
-    /** Store what the value field says into the key, for the given mode. */
-    private static void readInto(ExtraKeysFile.Key key, int mode, EditText value, boolean enter) {
-        if (value == null) return;
-        String text = value.getText().toString();
-        if (mode == 0) {
-            key.key = text.trim();
+        void setKey(String name) {
+            key.key = name;
             key.macro = "";
-        } else if (mode == 1) {
-            key.macro = text.trim().replaceAll("\\s+", " ");
+            finish("");
+        }
+
+        void setMacro(String macro) {
             key.key = "";
-        } else {
-            key.macro = textToMacro(text, enter);
-            key.key = "";
+            key.macro = macro;
+            finish(ExtraKeysMacro.suggestLabel(macro));
+        }
+
+        private void finish(String label) {
+            if (autoLabel) key.display = label;
+            closePage();
+            onDone.done(key);
+        }
+
+        void render() {
+            page.clearRows();
+            page.addSegments(new String[]{mActivity.getString(R.string.label_extra_keys_mode_key),
+                mActivity.getString(R.string.label_extra_keys_mode_text), mActivity.getString(R.string.label_extra_keys_mode_combination)},
+                Math.min(mode, MODE_COMBINATION), selected -> {
+                    mode = selected;
+                    render();
+                });
+            if (mode == MODE_KEY) renderKeys();
+            else if (mode == MODE_TEXT) renderText();
+            else if (mode == MODE_COMBINATION) renderCombination();
+            else renderCode();
+            if (onRemove != null) {
+                page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_remove_popup), TabBarPopup.Button.DANGER, () -> {
+                    closePage();
+                    onRemove.run();
+                }));
+            }
+        }
+
+        private void renderKeys() {
+            for (Map.Entry<String, Map<String, String>> section : ExtraKeysMacro.SECTIONS.entrySet()) {
+                page.addHeader(section.getKey());
+                addKeyChoices(section.getValue(), key.key, this::setKey);
+            }
+            page.addHeader(mActivity.getString(R.string.label_extra_keys_symbol));
+            EditText[] input = new EditText[1];
+            Runnable use = () -> {
+                String symbol = input[0].getText().toString().trim();
+                if (symbol.isEmpty()) input[0].setError(mActivity.getString(R.string.msg_extra_keys_empty));
+                else setKey(symbol);
+            };
+            boolean isSymbol = !key.key.isEmpty() && ExtraKeysMacro.name(key.key).equals(key.key) && !key.key.matches("F\\d+");
+            input[0] = page.addInput(mActivity.getString(R.string.msg_extra_keys_hint_symbol), isSymbol ? key.key : null, false, use);
+            page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_use_symbol), TabBarPopup.Button.PRIMARY, use));
+        }
+
+        private void addKeyChoices(Map<String, String> keys, String current, java.util.function.Consumer<String> onPick) {
+            List<String> names = new ArrayList<>(keys.keySet());
+            List<String> labels = new ArrayList<>(keys.values());
+            int longest = 0;
+            for (String label : labels) longest = Math.max(longest, label.length());
+            page.addChoices(labels, longest > 12 ? 2 : longest > 3 ? 4 : 6, i -> names.get(i).equals(current), i -> onPick.accept(names.get(i)));
+        }
+
+        private void renderText() {
+            String text = ExtraKeysMacro.toText(key.macro);
+            boolean[] enter = {text != null && ExtraKeysMacro.endsWithEnter(key.macro)};
+            EditText[] input = new EditText[1];
+            Runnable done = () -> {
+                String value = input[0].getText().toString();
+                if (value.isEmpty()) input[0].setError(mActivity.getString(R.string.msg_extra_keys_empty));
+                else setMacro(ExtraKeysMacro.fromText(value, enter[0]));
+            };
+            input[0] = page.addInput(mActivity.getString(R.string.msg_extra_keys_hint_text), text, false, done);
+            page.addCheckRow(mActivity.getString(R.string.label_extra_keys_press_enter), mActivity.getString(R.string.msg_extra_keys_press_enter),
+                enter[0], checked -> enter[0] = checked);
+            page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_done), TabBarPopup.Button.PRIMARY, done));
+            focus(input[0]);
+        }
+
+        private void renderCombination() {
+            if (steps.isEmpty()) {
+                ExtraKeysMacro.Step first = new ExtraKeysMacro.Step();
+                first.ctrl = true;
+                steps.add(first);
+            }
+            step = Math.max(0, Math.min(step, steps.size() - 1));
+            ExtraKeysMacro.Step current = steps.get(step);
+
+            page.addFooter(mActivity.getString(R.string.msg_extra_keys_steps_help));
+            ExtraKeysGrid grid = new ExtraKeysGrid(mActivity, false, new ExtraKeysGrid.Listener() {
+                @Override
+                public void onTap(int row, int index) {
+                    step = index;
+                    render();
+                }
+
+                @Override
+                public void onMove(int fromRow, int fromIndex, int toRow, int toIndex) {
+                    steps.add(toIndex, steps.remove(fromIndex));
+                    step = toIndex;
+                    render();
+                }
+            });
+            showSteps(grid);
+            page.addContent(grid);
+
+            List<TabBarPopup.Button> stepButtons = new ArrayList<>();
+            if (steps.size() > 1) {
+                stepButtons.add(new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_remove_step), TabBarPopup.Button.TEXT, () -> {
+                    steps.remove(step);
+                    render();
+                }));
+            }
+            if (steps.size() < MAX_STEPS) {
+                stepButtons.add(new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_add_step), TabBarPopup.Button.TEXT, () -> {
+                    steps.add(step + 1, new ExtraKeysMacro.Step());
+                    step++;
+                    render();
+                }));
+            }
+            page.addButtons(stepButtons.toArray(new TabBarPopup.Button[0]));
+
+            page.addHeader(mActivity.getString(R.string.label_extra_keys_step, step + 1));
+            page.addChoices(Arrays.asList("Ctrl", "Alt", "Shift"), 3, i -> i == 0 ? current.ctrl : i == 1 ? current.alt : current.shift, i -> {
+                if (i == 0) current.ctrl = !current.ctrl;
+                else if (i == 1) current.alt = !current.alt;
+                else current.shift = !current.shift;
+                render();
+            });
+            boolean isNamed = !ExtraKeysMacro.name(current.key).equals(current.key);
+            EditText symbol = page.addInput(mActivity.getString(R.string.msg_extra_keys_hint_step), isNamed ? null : current.key, false, null);
+            symbol.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                @Override
+                public void afterTextChanged(Editable value) {
+                    // Spaces separate the keys of a macro, so they can't be part of one
+                    current.key = value.toString().replaceAll("\\s+", "");
+                    showSteps(grid);
+                }
+            });
+            for (String section : new String[]{"Common", "Arrows and paging"})
+                addKeyChoices(ExtraKeysMacro.SECTIONS.get(section), current.key, name -> {
+                    current.key = name;
+                    render();
+                });
+
+            page.addButtons(
+                new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_code), TabBarPopup.Button.TEXT, () -> {
+                    key.macro = ExtraKeysMacro.toMacro(steps);
+                    mode = MODE_CODE;
+                    render();
+                }),
+                new TabBarPopup.Button(mActivity.getString(R.string.action_done), TabBarPopup.Button.PRIMARY, () -> {
+                    for (ExtraKeysMacro.Step each : steps) {
+                        if (!each.key.isEmpty()) continue;
+                        step = steps.indexOf(each);
+                        render();
+                        page.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_extra_keys_step_empty, step + 1), null, null);
+                        return;
+                    }
+                    setMacro(ExtraKeysMacro.toMacro(steps));
+                }));
+        }
+
+        private void showSteps(ExtraKeysGrid grid) {
+            List<ExtraKeysGrid.Cell> cells = new ArrayList<>();
+            for (ExtraKeysMacro.Step each : steps) cells.add(new ExtraKeysGrid.Cell(each.describe(), null));
+            grid.setRows(Collections.singletonList(cells), false, 0, step);
+        }
+
+        private void renderCode() {
+            EditText[] input = new EditText[1];
+            Runnable done = () -> {
+                String macro = input[0].getText().toString().trim().replaceAll("\\s+", " ");
+                if (macro.isEmpty()) input[0].setError(mActivity.getString(R.string.msg_extra_keys_empty));
+                else setMacro(macro);
+            };
+            input[0] = page.addInput(mActivity.getString(R.string.msg_extra_keys_hint_macro), key.macro, false, done);
+            page.addFooter(mActivity.getString(R.string.msg_extra_keys_macro_help));
+            page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_done), TabBarPopup.Button.PRIMARY, done));
         }
     }
 
-    /** "git st" + enter becomes "g i t SPACE s t ENTER". */
-    static String textToMacro(String text, boolean enter) {
-        StringBuilder macro = new StringBuilder();
-        for (int i = 0; i < text.length(); ) {
-            int codePoint = text.codePointAt(i);
-            i += Character.charCount(codePoint);
-            if (macro.length() > 0) macro.append(' ');
-            macro.append(codePoint == ' ' ? "SPACE" : new String(Character.toChars(codePoint)));
-        }
-        if (enter) macro.append(macro.length() > 0 ? " ENTER" : "ENTER");
-        return macro.toString();
-    }
-
-    /** The text a macro types, if it only types characters (and maybe enter at the end), else null. */
-    static String macroToText(String macro) {
-        if (TextUtils.isEmpty(macro)) return null;
-        String[] tokens = macro.trim().split("\\s+");
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < tokens.length; i++) {
-            String token = tokens[i];
-            if (token.equals("ENTER") && i == tokens.length - 1) break;
-            if (token.equals("SPACE")) text.append(' ');
-            else if (token.codePointCount(0, token.length()) == 1) text.append(token);
-            else return null;
-        }
-        return text.length() == 0 ? null : text.toString();
+    private void showActionPage(String title, ExtraKeysFile.Key key, @Nullable Runnable onRemove, OnKey onDone) {
+        ActionPage action = new ActionPage(key, onRemove, onDone);
+        addPage(title, action.page.content());
+        action.render();
     }
 
     // ---- Claude ----
 
-    private View buildClaudeBox() {
-        LinearLayout box = new LinearLayout(mActivity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(16), 0, 0);
-        TextView header = text(mActivity.getString(R.string.title_extra_keys_claude), 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
-        header.setTypeface(null, Typeface.BOLD);
-        box.addView(header);
+    private void showAskPage() {
+        TabBarPopup page = new TabBarPopup(mActivity, null);
+        addPage(mActivity.getString(R.string.title_extra_keys_claude), page.content());
+        renderAskPage(page, null, null);
+    }
 
-        LinearLayout line = new LinearLayout(mActivity);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(6), 0, 0);
-        EditText input = new EditText(mActivity);
-        input.setHint(mActivity.getString(R.string.msg_extra_keys_claude_hint));
-        input.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
-        input.setHintTextColor(0xFF6E6E78);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        input.setBackground(round(ExtraKeysStyle.GROUP_COLOR, 10, 0));
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
-        line.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView ask = button(mActivity.getString(R.string.action_ai_ask), true);
-        LinearLayout.LayoutParams askParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        askParams.leftMargin = dp(8);
-        line.addView(ask, askParams);
-        box.addView(line);
-
-        ask.setOnClickListener(v -> {
-            String request = input.getText().toString().trim();
-            if (request.isEmpty()) return;
+    private void renderAskPage(TabBarPopup page, @Nullable String request, @Nullable String error) {
+        page.clearRows();
+        EditText[] input = new EditText[1];
+        Runnable ask = () -> {
+            String wanted = input[0].getText().toString().trim();
+            if (wanted.isEmpty()) return;
             if (!ClaudeApiKeyStore.hasKey(mActivity)) {
                 ClaudeAiPanels.showKeyEditor(mActivity, null);
                 return;
             }
             String json = toJson(mLayout);
             if (json == null) return;
-            ask.setEnabled(false);
-            mStatus.setTextColor(ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
-            mStatus.setText(mActivity.getString(R.string.msg_ai_asking));
-            ClaudeAssistant.editExtraKeys(mActivity, json, ClaudeAssistant.mask(request), answer -> {
-                ask.setEnabled(true);
-                if (!mDialog.isShowing()) return;
+            View shown = mPages.peek();
+            KeyboardUtils.hideSoftKeyboard(mActivity, input[0]);
+            page.clearRows();
+            page.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_ai_asking), null, null);
+            ClaudeAssistant.editExtraKeys(mActivity, json, ClaudeAssistant.mask(wanted), answer -> {
+                // Ignored if the user left the page meanwhile
+                if (!mDialog.isShowing() || mPages.peek() != shown) return;
                 if (answer.error != null || answer.layoutJson == null) {
-                    mStatus.setTextColor(TabBarPopup.DOT_RED);
-                    mStatus.setText(answer.error != null ? answer.error : mActivity.getString(R.string.msg_ai_no_answer));
+                    renderAskPage(page, wanted, answer.error != null ? answer.error : mActivity.getString(R.string.msg_ai_no_answer));
                     return;
                 }
+                boolean applied = false;
                 try {
-                    if (setLayout(ExtraKeysFile.parse(answer.layoutJson), true)) {
-                        input.setText("");
-                        mStatus.setTextColor(ExtraKeysStyle.ACCENT_COLOR);
-                        mStatus.setText((answer.summary != null ? answer.summary + " · " : "") +
-                            mActivity.getString(R.string.msg_extra_keys_claude_review));
-                    }
-                } catch (Exception e) {
-                    mStatus.setTextColor(TabBarPopup.DOT_RED);
-                    mStatus.setText(mActivity.getString(R.string.msg_extra_keys_invalid));
+                    applied = setLayout(ExtraKeysFile.parse(answer.layoutJson), null);
+                } catch (Exception ignored) {}
+                if (!applied) {
+                    renderAskPage(page, wanted, mActivity.getString(R.string.msg_extra_keys_invalid));
+                    return;
                 }
+                closePage();
+                showMessage(TabBarPopup.Kind.INFO, (answer.summary != null ? answer.summary + " · " : "")
+                    + mActivity.getString(R.string.msg_extra_keys_claude_review));
             });
-        });
-        return box;
+        };
+        if (error != null) page.addMessage(TabBarPopup.Kind.ERROR, error, null, null);
+        input[0] = page.addInput(mActivity.getString(R.string.msg_extra_keys_claude_hint), request, false, ask);
+        page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_ai_ask), TabBarPopup.Button.PRIMARY, ask));
+        focus(input[0]);
     }
 
     // ---- Views ----
-
-    private static ExtraKeysFile.Key newKey(String name) {
-        ExtraKeysFile.Key key = new ExtraKeysFile.Key();
-        key.key = name;
-        return key;
-    }
 
     private int dp(float value) {
         return Math.round(ExtraKeysStyle.dp(mActivity, value));
     }
 
-    private TextView text(String value, float sp, int color) {
-        TextView view = new TextView(mActivity);
-        view.setText(value);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        view.setTextColor(color);
-        return view;
+    private View iconButton(int icon, int description, Runnable action) {
+        ImageView button = new ImageView(mActivity);
+        button.setImageResource(icon);
+        button.setColorFilter(ExtraKeysStyle.KEY_TEXT_COLOR);
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setContentDescription(mActivity.getString(description));
+        button.setBackground(TabBarPopup.pill(0, dp(22), ExtraKeysStyle.KEY_TEXT_COLOR));
+        button.setOnClickListener(v -> action.run());
+        return button;
     }
 
-    private Drawable round(int fill, float radius, int stroke) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(ExtraKeysStyle.dp(mActivity, radius));
-        if (stroke != 0) shape.setStroke(Math.max(1, dp(1)), stroke);
-        return shape;
-    }
-
-    private TextView button(String label, boolean primary) {
-        TextView view = text(label, 14, primary ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR);
-        view.setTypeface(null, Typeface.BOLD);
-        view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(14), dp(10), dp(14), dp(10));
-        view.setBackground(round(primary ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.GROUP_COLOR, 10, 0));
-        return view;
-    }
-
-    private TextView small(String glyph, Runnable action) {
-        TextView view = text(glyph, 14, ExtraKeysStyle.KEY_TEXT_COLOR);
-        view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(10), dp(4), dp(10), dp(4));
-        view.setOnClickListener(v -> action.run());
-        return view;
-    }
-
-    /** A key as a keycap, with a corner dot when it has a swipe-up key. */
-    private TextView keyChip(String label, boolean hasPopup) {
-        TextView chip = text(label, 13, ExtraKeysStyle.KEY_TEXT_COLOR);
-        chip.setGravity(Gravity.CENTER);
-        chip.setSingleLine(true);
-        chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setPadding(dp(4), 0, dp(4), 0);
-        Drawable key = ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0);
-        if (hasPopup && Build.VERSION.SDK_INT >= 23) {
-            GradientDrawable dot = new GradientDrawable();
-            dot.setShape(GradientDrawable.OVAL);
-            dot.setColor(ExtraKeysStyle.ACCENT_COLOR);
-            LayerDrawable layers = new LayerDrawable(new Drawable[]{key, dot});
-            int size = dp(5);
-            layers.setLayerGravity(1, Gravity.TOP | Gravity.END);
-            layers.setLayerSize(1, size, size);
-            layers.setLayerInset(1, 0, dp(6), dp(6), 0);
-            key = layers;
-        }
-        chip.setBackground(key);
-        return chip;
-    }
-
-    private static String shortPath(File file) {
-        String home = TermuxConstants.TERMUX_HOME_DIR_PATH;
-        String path = file.getPath();
-        return path.startsWith(home) ? "~" + path.substring(home.length()) : path;
+    /** Put the cursor in a field and open the keyboard, once its page is on screen. */
+    private void focus(EditText input) {
+        input.postDelayed(() -> {
+            if (!input.isAttachedToWindow()) return;
+            input.requestFocus();
+            InputMethodManager manager = (InputMethodManager) mActivity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (manager != null) manager.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+        }, PAGE_MS);
     }
 
 }

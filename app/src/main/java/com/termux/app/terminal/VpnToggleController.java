@@ -130,7 +130,7 @@ public class VpnToggleController {
             TabBarPopup popup = new TabBarPopup(mActivity, mActivity.getString(R.string.msg_vpn_off_confirm));
             popup.addMessage(TabBarPopup.Kind.INFO, getStatusText(), null, null);
             popup.addButtons(
-                new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, popup::dismiss),
+                new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, popup::cancel),
                 new TabBarPopup.Button(mActivity.getString(R.string.action_vpn_disconnect), TabBarPopup.Button.DANGER, () -> {
                     popup.dismiss();
                     runScript("off", null);
@@ -177,7 +177,7 @@ public class VpnToggleController {
         panel.addFooter(mActivity.getString(R.string.msg_vpn_password_desc));
         holder[0] = panel.addInput(mActivity.getString(R.string.msg_vpn_password_hint), null, true, connect);
         panel.addButtons(
-            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(mActivity.getString(R.string.action_vpn_connect), TabBarPopup.Button.PRIMARY, connect));
         panel.setOnDismiss(() -> {
             holder[0].setText("");

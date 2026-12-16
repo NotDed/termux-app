@@ -63,6 +63,9 @@ public final class ImagePaste {
     /** The tab that was current when the 📎 key was tapped. */
     @Nullable private static String sTargetHandle;
 
+    /** Whether the keyboard was open before 📎, to open it again after choosing in another app. */
+    private static boolean sKeyboardAfterPick;
+
     private ImagePaste() {}
 
     // ---- The 📎 popup ----
@@ -86,14 +89,17 @@ public final class ImagePaste {
         clip.setEnabled(hasImage);
         popup.addLinkRow(R.drawable.ic_tb_image, activity.getString(R.string.action_paste_image_gallery), null, () -> {
             popup.dismiss();
+            sKeyboardAfterPick = TabBarPopup.takeKeyboard();
             pickFromGallery(activity);
         });
         popup.addLinkRow(R.drawable.ic_tb_camera, activity.getString(R.string.action_paste_image_camera), null, () -> {
             popup.dismiss();
+            sKeyboardAfterPick = TabBarPopup.takeKeyboard();
             takePhoto(activity);
         });
         popup.addLinkRow(R.drawable.ic_tb_document, activity.getString(R.string.action_attach_document), activity.getString(R.string.msg_attach_document), () -> {
             popup.dismiss();
+            sKeyboardAfterPick = TabBarPopup.takeKeyboard();
             pickFiles(activity);
         });
         List<String> ssh = TabProcesses.sshTarget(session.getPid());
@@ -175,6 +181,10 @@ public final class ImagePaste {
 
     /** Handle the gallery or camera result. Returns true if it was ours. */
     public static boolean onActivityResult(TermuxActivity activity, int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode == REQUEST_PICK_FILES || requestCode == REQUEST_PICK_IMAGES || requestCode == REQUEST_TAKE_PHOTO) {
+            TabBarPopup.giveKeyboard(activity, sKeyboardAfterPick);
+            sKeyboardAfterPick = false;
+        }
         if (requestCode == REQUEST_PICK_FILES) {
             if (resultCode != Activity.RESULT_OK || data == null) return true;
             attachFiles(activity, urisOf(data));

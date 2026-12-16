@@ -186,6 +186,11 @@ public final class SettingsTransfer {
 
     /** The export panel: a checkbox for everything that can be shared. */
     public static void showExport(TermuxActivity activity) {
+        showExport(activity, null, false);
+    }
+
+    /** @param ticked Ids of the items to tick, or {@code null} for the usual ones. */
+    private static void showExport(TermuxActivity activity, @Nullable Set<String> ticked, boolean encrypted) {
         List<Item> items = localItems(activity);
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_settings_export));
         if (items.isEmpty()) {
@@ -195,7 +200,7 @@ public final class SettingsTransfer {
             return;
         }
         Set<Item> chosen = new HashSet<>();
-        boolean[] encrypt = {false};
+        boolean[] encrypt = {encrypted};
         TabBarPopup.Row[] encryptRow = new TabBarPopup.Row[1];
         Runnable updateEncrypt = () -> {
             boolean secrets = false;
@@ -214,8 +219,9 @@ public final class SettingsTransfer {
                 panel.addHeader(activity.getString(R.string.settings_header_keys));
                 keysHeader = true;
             }
-            if (item.defaultOn) chosen.add(item);
-            panel.addCheckRow(item.label, item.subtitle, item.defaultOn, checked -> {
+            boolean on = ticked == null ? item.defaultOn : ticked.contains(item.id);
+            if (on) chosen.add(item);
+            panel.addCheckRow(item.label, item.subtitle, on, checked -> {
                 if (checked) chosen.add(item);
                 else chosen.remove(item);
                 updateEncrypt.run();
@@ -223,19 +229,22 @@ public final class SettingsTransfer {
         }
         panel.addHeader(activity.getString(R.string.settings_header_protect));
         encryptRow[0] = panel.addSwitchRow(activity.getString(R.string.settings_encrypt), activity.getString(R.string.settings_encrypt_desc),
-            false, false, checked -> encrypt[0] = checked);
+            false, encrypted, checked -> encrypt[0] = checked);
         updateEncrypt.run();
+        Runnable reopen = () -> {
+            Set<String> ids = new HashSet<>();
+            for (Item item : chosen) ids.add(item.id);
+            showExport(activity, ids, encrypt[0]);
+        };
         panel.addFooter(activity.getString(R.string.msg_settings_never));
         panel.addButtons(
             new TabBarPopup.Button(activity.getString(R.string.action_settings_save), TabBarPopup.Button.TEXT, () -> {
                 if (chosen.isEmpty()) return;
-                panel.dismiss();
-                askPassphraseThen(activity, encrypt[0], passphrase -> build(activity, items, chosen, passphrase, false));
+                panel.navigate(reopen, () -> askPassphraseThen(activity, encrypt[0], passphrase -> build(activity, items, chosen, passphrase, false)));
             }),
             new TabBarPopup.Button(activity.getString(R.string.action_settings_share), TabBarPopup.Button.PRIMARY, () -> {
                 if (chosen.isEmpty()) return;
-                panel.dismiss();
-                askPassphraseThen(activity, encrypt[0], passphrase -> build(activity, items, chosen, passphrase, true));
+                panel.navigate(reopen, () -> askPassphraseThen(activity, encrypt[0], passphrase -> build(activity, items, chosen, passphrase, true)));
             }));
         panel.showModal(true, null);
     }
@@ -255,7 +264,7 @@ public final class SettingsTransfer {
         EditText first = panel.addInput(activity.getString(R.string.hint_settings_passphrase), null, true, null);
         EditText second = panel.addInput(activity.getString(R.string.hint_settings_passphrase_again), null, true, null);
         panel.addButtons(
-            new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(activity.getString(R.string.action_continue), TabBarPopup.Button.PRIMARY, () -> {
                 String a = first.getText().toString();
                 String b = second.getText().toString();
@@ -470,7 +479,7 @@ public final class SettingsTransfer {
             });
         };
         panel.addButtons(
-            new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(activity.getString(R.string.action_continue), TabBarPopup.Button.PRIMARY, unlock));
         panel.showModal(true, input);
     }
@@ -525,7 +534,7 @@ public final class SettingsTransfer {
         }
         panel.addFooter(activity.getString(R.string.msg_settings_backups));
         panel.addButtons(
-            new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(activity.getString(R.string.action_settings_apply), TabBarPopup.Button.PRIMARY, () -> {
                 if (chosen.isEmpty()) return;
                 panel.dismiss();

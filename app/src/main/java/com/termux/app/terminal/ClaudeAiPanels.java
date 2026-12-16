@@ -65,7 +65,7 @@ final class ClaudeAiPanels {
             };
             input[0] = panel.addInput(activity.getString(R.string.msg_ai_command_hint), null, false, ask);
             panel.addButtons(
-                new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+                new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
                 new TabBarPopup.Button(activity.getString(R.string.action_ai_ask), TabBarPopup.Button.PRIMARY, ask));
             panel.showModal(true, input[0]);
         });
@@ -129,14 +129,15 @@ final class ClaudeAiPanels {
             panel.relayout();
             ClaudeAssistant.testKey(key, answer -> {
                 if (answer.error != null) {
-                    panel.dismiss();
-                    TabBarPopup failed = new TabBarPopup(activity, activity.getString(R.string.title_ai_key));
-                    failed.addMessage(TabBarPopup.Kind.ERROR, answer.error, null, null);
-                    failed.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, failed::dismiss));
-                    failed.showModal(true, null);
+                    showError(activity, panel, answer.error);
                     return;
                 }
                 boolean saved = ClaudeApiKeyStore.save(activity, key);
+                if (saved && onSaved == null && panel.hasBack()) {
+                    // Settings shows the new key
+                    panel.cancel();
+                    return;
+                }
                 panel.dismiss();
                 if (saved && onSaved != null) onSaved.run();
                 else if (!saved) showMessage(activity, TabBarPopup.Kind.ERROR, activity.getString(R.string.msg_ai_key_not_saved));
@@ -148,13 +149,13 @@ final class ClaudeAiPanels {
             panel.addButtons(
                 new TabBarPopup.Button(activity.getString(R.string.action_ai_key_remove), TabBarPopup.Button.DANGER, () -> {
                     ClaudeApiKeyStore.clear(activity);
-                    panel.dismiss();
+                    panel.cancel();
                 }),
-                new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+                new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
                 new TabBarPopup.Button(activity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, save));
         } else {
             panel.addButtons(
-                new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+                new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
                 new TabBarPopup.Button(activity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, save));
         }
         panel.showModal(true, input[0]);
@@ -166,7 +167,7 @@ final class ClaudeAiPanels {
         TabBarPopup panel = new TabBarPopup(activity, title);
         panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_ai_asking), null, null);
         panel.addFooter(sending);
-        panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss));
+        panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel));
         panel.showModal(true, null);
         return panel;
     }
@@ -182,7 +183,7 @@ final class ClaudeAiPanels {
         if (!panel.isShowing()) return;
         panel.clearRows();
         panel.addMessage(TabBarPopup.Kind.ERROR, error, null, null);
-        panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
+        panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::cancel));
         panel.relayout();
     }
 
@@ -211,12 +212,11 @@ final class ClaudeAiPanels {
             java.util.Date date = new java.util.Date(entry.time);
             String when = entry.time >= startOfToday ? time.format(date) : day.format(date) + " " + time.format(date);
             panel.addLinkRow(entry.title + " · " + when,
-                entry.answer.summary != null ? entry.answer.summary : entry.answer.cause, () -> {
-                    panel.dismiss();
+                entry.answer.summary != null ? entry.answer.summary : entry.answer.cause, () -> panel.navigate(() -> showHistory(activity, session, onChanged), () -> {
                     TabBarPopup answerPanel = new TabBarPopup(activity, entry.title);
                     answerPanel.showModal(true, null);
                     showAnswer(activity, answerPanel, entry.answer, session, false);
-                });
+                }));
         }
         if (!entries.isEmpty()) {
             panel.addButtons(
@@ -225,9 +225,9 @@ final class ClaudeAiPanels {
                     panel.dismiss();
                     onChanged.run();
                 }),
-                new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::dismiss));
+                new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::cancel));
         } else {
-            panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::dismiss));
+            panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::cancel));
         }
         panel.showModal(true, null);
     }
@@ -271,7 +271,7 @@ final class ClaudeAiPanels {
                 }));
         }
         if (savedNote) panel.addFooter(activity.getString(R.string.msg_ai_history_saved));
-        panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::dismiss));
+        panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::cancel));
         panel.relayout();
     }
 

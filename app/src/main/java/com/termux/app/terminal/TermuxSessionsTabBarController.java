@@ -328,8 +328,7 @@ public class TermuxSessionsTabBarController {
     private void showNewSessionMenu(View anchor) {
         TabBarPopup menu = new TabBarPopup(mActivity, mActivity.getString(R.string.action_new_session));
         menu.addLinkRow(R.drawable.ic_tb_add, mActivity.getString(R.string.action_new_named_session), null, () -> {
-            menu.dismiss();
-            showNewNamedSession();
+            menu.navigate(() -> showNewSessionMenu(mNewSessionButton), this::showNewNamedSession);
         });
         menu.addLinkRow(R.drawable.ic_tb_terminal, mActivity.getString(R.string.action_failsafe_session), mActivity.getString(R.string.msg_failsafe_desc), () -> {
             menu.dismiss();
@@ -357,7 +356,7 @@ public class TermuxSessionsTabBarController {
         };
         holder[0] = panel.addInput(mActivity.getString(R.string.msg_rename_session_hint), null, false, create);
         panel.addButtons(
-            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(mActivity.getString(R.string.action_create), TabBarPopup.Button.PRIMARY, create));
         panel.showModal(true, holder[0]);
     }
@@ -430,8 +429,7 @@ public class TermuxSessionsTabBarController {
             tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_vpn, mActivity.getString(R.string.feature_vpn),
                 mActivity.getString(connecting ? R.string.tile_vpn_connecting
                     : state == VpnToggleController.State.ON ? R.string.tile_vpn_on : R.string.tile_off), () -> {
-                    sheet.dismiss();
-                    mVpnToggleController.toggle();
+                    sheet.navigate(this::showToolsSheet, () -> mVpnToggleController.toggle());
                 }).toggle().on(state == VpnToggleController.State.ON).dot(connecting ? TabBarPopup.DOT_AMBER : 0));
         }
 
@@ -442,29 +440,29 @@ public class TermuxSessionsTabBarController {
                 failed ? mActivity.getString(R.string.tile_forwards_failed)
                     : active > 0 ? mActivity.getResources().getQuantityString(R.plurals.msg_tools_forwards_active, active, active)
                     : mActivity.getString(R.string.tile_off), () -> {
-                    sheet.dismiss();
-                    mForwardsController.open();
+                    sheet.navigate(this::showToolsSheet, () -> mForwardsController.open());
                 }).on(active > 0).dot(failed ? TabBarPopup.DOT_RED : 0));
         }
 
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.SNIPPETS)) {
             tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_snippets, mActivity.getString(R.string.feature_snippets), null, () -> {
-                sheet.dismiss();
-                showSnippetsPopup(mToolsButton);
+                sheet.navigate(this::showToolsSheet, () -> showSnippetsPopup(mToolsButton));
             }));
         }
 
         if (ClaudeAiPanels.isEnabled(mActivity)) {
             tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_ai, mActivity.getString(R.string.tile_ask_ai), null, () -> {
-                sheet.dismiss();
-                ClaudeAiPanels.command(mActivity, mActivity.getCurrentSession());
+                sheet.navigate(this::showToolsSheet, () -> ClaudeAiPanels.command(mActivity, mActivity.getCurrentSession()));
             }));
         }
 
         tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_keyboard, mActivity.getString(R.string.tile_keyboard), null, () -> {
+            // The sheet already closed the keyboard, so closing it only takes not opening it again
+            boolean wasOpen = TabBarPopup.takeKeyboard();
             sheet.dismiss();
             TermuxTerminalViewClient viewClient = mActivity.getTermuxTerminalViewClient();
-            if (viewClient != null) viewClient.onToggleSoftKeyboardRequest();
+            if (viewClient != null && (!wasOpen || mActivity.getProperties().shouldEnableDisableSoftKeyboardOnToggle()))
+                viewClient.onToggleSoftKeyboardRequest();
         }));
 
         boolean extraKeys = mActivity.isTerminalToolbarShown();
@@ -478,8 +476,7 @@ public class TermuxSessionsTabBarController {
         if (!mClaudeWithoutBell.isEmpty()) {
             sheet.addLinkRow(R.drawable.ic_tb_bell, mActivity.getString(R.string.title_claude_bell),
                 mActivity.getString(R.string.msg_tools_claude_bell, TextUtils.join(", ", mClaudeWithoutBell)), () -> {
-                    sheet.dismiss();
-                    showClaudeBellHelp();
+                    sheet.navigate(this::showToolsSheet, () -> showClaudeBellHelp());
                 });
         }
         addToolsLink(sheet, R.drawable.ic_tb_emoji, R.string.title_tab_emojis, this::showTabEmojisList);
@@ -494,8 +491,7 @@ public class TermuxSessionsTabBarController {
 
     private void addToolsLink(TabBarPopup sheet, int icon, int label, Runnable open) {
         sheet.addLinkRow(icon, mActivity.getString(label), null, () -> {
-            sheet.dismiss();
-            open.run();
+            sheet.navigate(this::showToolsSheet, open);
         });
     }
 
@@ -627,15 +623,16 @@ public class TermuxSessionsTabBarController {
 
     /**
      * The emoji picker: a quick-pick grid (one tap saves), a field for any other emoji with the
-     * keyboard open, and Clear. {@code save} gets the new emoji, or null to clear it.
+     * keyboard open, and Clear. With {@code fromList} choosing goes back to the list of tab emojis. {@code save} gets the new emoji, or null to clear it.
      */
-    private void showEmojiPicker(String title, String scope, String current, java.util.function.Consumer<String> save) {
+    private void showEmojiPicker(String title, String scope, String current, boolean fromList, java.util.function.Consumer<String> save) {
         TabBarPopup panel = new TabBarPopup(mActivity, title);
         panel.addFooter(scope);
         Runnable[] done = new Runnable[1];
         java.util.function.Consumer<String> pick = emoji -> {
             save.accept(emoji);
-            panel.dismiss();
+            if (fromList) panel.cancel();
+            else panel.dismiss();
             update();
         };
         panel.addGrid(QUICK_EMOJIS, 8, pick);
@@ -644,22 +641,22 @@ public class TermuxSessionsTabBarController {
         done[0] = () -> pick.accept(input.getText().toString());
         panel.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_clear), TabBarPopup.Button.TEXT, () -> pick.accept(null)),
-            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(mActivity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, () -> done[0].run()));
         panel.showModal(true, input);
     }
 
     /** Picker for the emoji of every tab of an SSH host. */
-    private void showHostEmojiPicker(String host) {
+    private void showHostEmojiPicker(String host, boolean fromList) {
         showEmojiPicker(mActivity.getString(R.string.title_host_emoji, host),
-            mActivity.getString(R.string.msg_emoji_scope_host, host), TabEmojis.getHost(mActivity, host),
+            mActivity.getString(R.string.msg_emoji_scope_host, host), TabEmojis.getHost(mActivity, host), fromList,
             emoji -> TabEmojis.setHost(mActivity, host, emoji));
     }
 
     /** Picker for the emoji of every local tab. */
-    private void showDefaultEmojiPicker() {
+    private void showDefaultEmojiPicker(boolean fromList) {
         showEmojiPicker(mActivity.getString(R.string.title_default_tab_emoji),
-            mActivity.getString(R.string.msg_emoji_scope_local), TabEmojis.getDefault(mActivity),
+            mActivity.getString(R.string.msg_emoji_scope_local), TabEmojis.getDefault(mActivity), fromList,
             emoji -> TabEmojis.setDefault(mActivity, emoji));
     }
 
@@ -669,18 +666,14 @@ public class TermuxSessionsTabBarController {
         String none = mActivity.getString(R.string.msg_emoji_none);
         String local = TabEmojis.getDefault(mActivity);
         panel.addLinkRow((local != null ? local + "  " : "") + mActivity.getString(R.string.label_local_tabs),
-            local != null ? null : none, () -> {
-                panel.dismiss();
-                showDefaultEmojiPicker();
-            });
+            local != null ? null : none, () ->
+                panel.navigate(this::showTabEmojisList, () -> showDefaultEmojiPicker(true)));
         List<SshConfigHosts.HostEntry> hosts = SshConfigHosts.read();
         if (!hosts.isEmpty()) panel.addHeader(mActivity.getString(R.string.label_ssh_hosts));
         for (SshConfigHosts.HostEntry host : hosts) {
             String emoji = TabEmojis.getHost(mActivity, host.alias);
-            panel.addLinkRow((emoji != null ? emoji + "  " : "") + host.alias, emoji != null ? null : none, () -> {
-                panel.dismiss();
-                showHostEmojiPicker(host.alias);
-            });
+            panel.addLinkRow((emoji != null ? emoji + "  " : "") + host.alias, emoji != null ? null : none, () ->
+                panel.navigate(this::showTabEmojisList, () -> showHostEmojiPicker(host.alias, true)));
         }
         panel.show(mToolsButton);
     }
@@ -765,8 +758,7 @@ public class TermuxSessionsTabBarController {
                 open.run();
             }),
             new TabBarPopup.Button(mActivity.getString(R.string.action_connect_vpn), TabBarPopup.Button.PRIMARY, () -> {
-                popup.dismiss();
-                mVpnToggleController.connectThen(open);
+                popup.navigate(() -> showSshHostsPopup(mSshButton), () -> mVpnToggleController.connectThen(open));
             }));
         popup.relayout();
     }
@@ -807,37 +799,36 @@ public class TermuxSessionsTabBarController {
     private void showTabMenu(View anchor, TerminalSession session) {
         int index = indexOf(session);
         TabBarPopup popup = new TabBarPopup(mActivity, getTabTitle(index, session));
+        // The tab's own view may be gone by then
+        Runnable reopen = () -> showTabMenu(mToolsButton, session);
         SessionMeta tabMeta = SessionMeta.get(session);
         String tabEmoji = tabMeta != null ? TabEmojis.getHost(mActivity, tabMeta.host) : TabEmojis.getDefault(mActivity);
         popup.addLinkRow(R.drawable.ic_tb_emoji, (tabEmoji != null ? tabEmoji + "  " : "") + mActivity.getString(R.string.action_tab_emoji),
             tabMeta != null ? mActivity.getString(R.string.msg_emoji_menu_host, tabMeta.host)
                 : mActivity.getString(R.string.msg_emoji_menu_local), () -> {
-                popup.dismiss();
-                if (tabMeta != null) showHostEmojiPicker(tabMeta.host);
-                else showDefaultEmojiPicker();
+                popup.navigate(reopen, () -> {
+                    if (tabMeta != null) showHostEmojiPicker(tabMeta.host, false);
+                    else showDefaultEmojiPicker(false);
+                });
             });
         if (ClaudeAiPanels.isEnabled(mActivity)) {
             popup.addLinkRow(R.drawable.ic_tb_ai, mActivity.getString(R.string.action_ai_explain), mActivity.getString(R.string.msg_ai_explain_desc), () -> {
-                popup.dismiss();
-                ClaudeAiPanels.explain(mActivity, session);
+                popup.navigate(reopen, () -> ClaudeAiPanels.explain(mActivity, session));
             });
             int saved = AiHistory.list(mActivity, session).size();
             if (saved > 0) {
                 popup.addLinkRow(R.drawable.ic_tb_document, mActivity.getString(R.string.action_ai_history, saved), mActivity.getString(R.string.msg_ai_history_desc), () -> {
-                    popup.dismiss();
-                    ClaudeAiPanels.showHistory(mActivity, session, this::update);
+                    popup.navigate(reopen, () -> ClaudeAiPanels.showHistory(mActivity, session, this::update));
                 });
             }
             if (!SessionMeta.isRenamed(session)) {
                 popup.addLinkRow(R.drawable.ic_tb_ai, mActivity.getString(R.string.action_ai_name), mActivity.getString(R.string.msg_ai_name_desc), () -> {
-                    popup.dismiss();
-                    ClaudeAiPanels.name(mActivity, session, this::update);
+                    popup.navigate(reopen, () -> ClaudeAiPanels.name(mActivity, session, this::update));
                 });
             }
         }
         popup.addLinkRow(R.drawable.ic_tb_edit, mActivity.getString(R.string.action_rename_session), null, () -> {
-            popup.dismiss();
-            showRename(session);
+            popup.navigate(reopen, () -> showRename(session));
         });
         SessionMeta meta = SessionMeta.get(session);
         if (meta != null) {
@@ -858,7 +849,7 @@ public class TermuxSessionsTabBarController {
             popup.clearRows();
             popup.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_close_session_confirm), null, null);
             popup.addButtons(
-                new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, popup::dismiss),
+                new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, popup::cancel),
                 new TabBarPopup.Button(mActivity.getString(R.string.action_close_session), TabBarPopup.Button.DANGER, () -> {
                     popup.dismiss();
                     closeSession(session);
@@ -888,7 +879,7 @@ public class TermuxSessionsTabBarController {
         };
         holder[0] = panel.addInput(mActivity.getString(R.string.msg_rename_session_hint), session.mSessionName, false, apply);
         panel.addButtons(
-            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(mActivity.getString(R.string.action_rename_session_confirm), TabBarPopup.Button.PRIMARY, apply));
         panel.showModal(true, holder[0]);
     }
