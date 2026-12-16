@@ -22,6 +22,9 @@ public final class ExtraKeysStyle {
 
     /** Fill of a key at rest. */
     public static int KEY_COLOR;
+    /** Fill of what can be tapped and isn't on: like a key, or nothing without {@link #setKeyBorders key borders}. */
+    public static int REST_COLOR;
+    private static boolean sKeyBorders = true;
     /** Fill of a key while pressed. */
     public static int KEY_PRESSED_COLOR;
     /** Outline of panels and inputs. */
@@ -81,11 +84,34 @@ public final class ExtraKeysStyle {
 
     private ExtraKeysStyle() {}
 
+    /**
+     * Whether keys, and everything else that can be tapped, have a shape of their own, or only show
+     * one while pressed or on.
+     *
+     * @return Whether that changed.
+     */
+    public static boolean setKeyBorders(boolean keyBorders) {
+        if (sKeyBorders == keyBorders) return false;
+        sKeyBorders = keyBorders;
+        updateRestColor();
+        return true;
+    }
+
+    public static boolean hasKeyBorders() {
+        return sKeyBorders;
+    }
+
+    private static void updateRestColor() {
+        // Not just 0, so it fades from and to the pressed color without getting darker
+        REST_COLOR = sKeyBorders ? KEY_COLOR : withAlpha(KEY_PRESSED_COLOR, 0);
+    }
+
     private static void apply(int[] colors) {
         sColors = colors;
         PANEL_COLOR = colors[0];
         KEY_COLOR = colors[1];
         KEY_PRESSED_COLOR = colors[2];
+        updateRestColor();
         BORDER_COLOR = colors[3];
         DIVIDER_COLOR = colors[4];
         ACCENT_COLOR = colors[5];

@@ -95,7 +95,7 @@ public class ExtraKeyCapView extends Button {
     private void updateVisual() {
         boolean accent = mModifierActive && !mPressedVisual;
         setCapColor(accent ? ExtraKeysStyle.ACCENT_COLOR
-            : mPressedVisual ? ExtraKeysStyle.KEY_PRESSED_COLOR : ExtraKeysStyle.KEY_COLOR);
+            : mPressedVisual ? ExtraKeysStyle.KEY_PRESSED_COLOR : ExtraKeysStyle.REST_COLOR);
         mCap.setStroke(mModifierLocked ? Math.max(1, Math.round(ExtraKeysStyle.dp(getContext(), ExtraKeysStyle.STROKE_WIDTH_DP))) : 0,
             ExtraKeysStyle.KEY_TEXT_COLOR);
         setTextColor(accent ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR);

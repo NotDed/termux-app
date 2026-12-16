@@ -300,6 +300,8 @@ final class ExtraKeysGrid extends ViewGroup {
         for (View view : held()) {
             view.animate().cancel();
             view.setElevation(dp(8));
+            // Its shape, in case keys have none of their own
+            if (view instanceof ExtraKeyCapView) ((ExtraKeyCapView) view).setPressedVisual(true);
             view.setAlpha(0.9f);
         }
         // Makes room for the new row
@@ -342,6 +344,7 @@ final class ExtraKeysGrid extends ViewGroup {
     private void endDrag() {
         for (View view : held()) {
             view.setElevation(0);
+            if (view instanceof ExtraKeyCapView) ((ExtraKeyCapView) view).setPressedVisual(false);
             view.setAlpha(1f);
         }
         mDragging = false;

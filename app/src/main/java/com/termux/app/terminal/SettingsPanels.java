@@ -88,6 +88,11 @@ public final class SettingsPanels {
             () -> panel.navigate(this::look, () -> Themes.showPanel(mActivity)));
         panel.addLinkRow(R.drawable.ic_tb_tools, text(R.string.title_rows), text(R.string.msg_rows_desc),
             () -> panel.navigate(this::look, () -> RowOrder.showPanel(mActivity)));
+        panel.addSwitchRow(text(R.string.settings_key_borders), text(R.string.settings_key_borders_desc), false, isOn(TabBarFeatures.KEY_BORDERS), checked -> {
+            TabBarFeatures.prefs(mActivity).edit().putBoolean(TabBarFeatures.KEY_BORDERS, checked).apply();
+            mActivity.applyTheme();
+            panel.replace(this::look);
+        });
         int[] sizes = TermuxAppSharedPreferences.getDefaultFontSizes(mActivity);
         panel.addStepper(text(R.string.settings_text_size), text(R.string.settings_text_size_desc), mPreferences.getFontSize(),
             sizes[1], 120, 2, sizes[0], String::valueOf, size -> {

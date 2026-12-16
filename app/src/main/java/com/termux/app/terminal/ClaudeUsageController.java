@@ -173,7 +173,7 @@ public class ClaudeUsageController {
             mButton.setText(text);
         }
         mButton.setBackground(ExtraKeysStyle.keyRipple(mActivity,
-            ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0), ExtraKeysStyle.KEY_TEXT_COLOR));
+            ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.REST_COLOR, 0), ExtraKeysStyle.KEY_TEXT_COLOR));
     }
 
     private void showPopup() {

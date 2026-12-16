@@ -103,7 +103,8 @@ public final class Themes {
 
     /** Use the chosen theme for the keys and panels. Returns whether any color changed. */
     public static boolean load(Context context) {
-        return ExtraKeysStyle.setColors(uiColors(context, current(context)));
+        boolean borders = ExtraKeysStyle.setKeyBorders(TabBarFeatures.isEnabled(context, TabBarFeatures.KEY_BORDERS));
+        return ExtraKeysStyle.setColors(uiColors(context, current(context))) | borders;
     }
 
     /**
@@ -180,7 +181,7 @@ public final class Themes {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 8));
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(ExtraKeysStyle.KEY_COLOR);
+        shape.setColor(ExtraKeysStyle.REST_COLOR);
         shape.setCornerRadius(dp(context, 16));
         if (chosen) shape.setStroke(dp(context, 2), ExtraKeysStyle.ACCENT_COLOR);
         GradientDrawable mask = new GradientDrawable();
@@ -345,7 +346,8 @@ public final class Themes {
             float dash = (width - 2 * pad) / SHOWN.length;
             for (int i = 0; i < SHOWN.length; i++)
                 box(canvas, mTerminal[SHOWN[i]], pad + i * dash, pad + 3 * unit, pad + (i + 0.75f) * dash, pad + 7 * unit, 2 * unit);
-            int[] keys = {mUi[7], mUi[1], mUi[1], mUi[5]};
+            int rest = ExtraKeysStyle.hasKeyBorders() ? mUi[1] : mUi[0];
+            int[] keys = {mUi[7], rest, rest, mUi[5]};
             float key = (width - 2 * pad) / keys.length;
             for (int i = 0; i < keys.length; i++)
                 box(canvas, keys[i], pad + i * key + unit, height * 0.5f, pad + (i + 1) * key - unit, height - pad, 6 * unit);

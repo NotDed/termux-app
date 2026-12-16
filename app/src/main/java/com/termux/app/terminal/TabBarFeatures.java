@@ -36,6 +36,9 @@ public final class TabBarFeatures {
     /** Keep a register of the extra keys and shortcuts used, see {@link KeyUsageLog}. */
     public static final String RECORD_KEY_USE = "record_key_use";
 
+    /** Keys and everything else that can be tapped have a shape of their own, see ExtraKeysStyle.setKeyBorders(). */
+    public static final String KEY_BORDERS = "key_borders";
+
     private static final String PREFS_NAME = "tabbar_features";
 
     private TabBarFeatures() {}

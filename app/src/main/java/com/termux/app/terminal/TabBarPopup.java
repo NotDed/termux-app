@@ -337,12 +337,17 @@ final class TabBarPopup {
         return ExtraKeysStyle.ripple(content, shape(0xFFFFFFFF, radius), textColor);
     }
 
+    /** Space beside a row's content. Without boxes it lines up with the titles. */
+    private int rowSide() {
+        return dp(ExtraKeysStyle.hasKeyBorders() ? 16 : 8);
+    }
+
     /** The group to add a row to, starting one with a divider-less first row if needed. */
     private LinearLayout group() {
         if (mGroup == null) {
             mGroup = new LinearLayout(mContext);
             mGroup.setOrientation(LinearLayout.VERTICAL);
-            mGroup.setBackground(shape(ExtraKeysStyle.KEY_COLOR, dp(16)));
+            mGroup.setBackground(shape(ExtraKeysStyle.REST_COLOR, dp(16)));
             mGroup.setClipToOutline(true);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             params.topMargin = dp(6);
@@ -351,7 +356,7 @@ final class TabBarPopup {
             View divider = new View(mContext);
             divider.setBackgroundColor(ExtraKeysStyle.DIVIDER_COLOR);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-            params.leftMargin = dp(16);
+            params.leftMargin = rowSide();
             mGroup.addView(divider, params);
         }
         return mGroup;
@@ -376,7 +381,7 @@ final class TabBarPopup {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(52));
-        row.setPadding(dp(16), dp(8), dp(12), dp(8));
+        row.setPadding(rowSide(), dp(8), rowSide() - dp(4), dp(8));
         if (onClick != null || onLongClick != null) row.setBackground(pressable(0, 0));
 
         if (icon != 0) {
@@ -431,8 +436,9 @@ final class TabBarPopup {
         chip.setGravity(Gravity.CENTER);
         chip.setMinWidth(dp(44));
         chip.setPadding(dp(12), dp(7), dp(12), dp(7));
-        GradientDrawable shape = shape(ExtraKeysStyle.KEY_PRESSED_COLOR, dp(16));
-        shape.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x66));
+        boolean borders = ExtraKeysStyle.hasKeyBorders();
+        GradientDrawable shape = shape(borders ? ExtraKeysStyle.KEY_PRESSED_COLOR : 0, dp(16));
+        if (borders) shape.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x66));
         chip.setBackground(pressable(shape, dp(16), ExtraKeysStyle.ACCENT_COLOR));
         if (onClick != null) chip.setOnClickListener(v -> onClick.run());
         return chip;
@@ -615,7 +621,7 @@ final class TabBarPopup {
 
         LinearLayout row = new LinearLayout(mContext);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(16), dp(10), dp(16), dp(10));
+        row.setPadding(rowSide(), dp(10), rowSide(), dp(10));
 
         LinearLayout top = new LinearLayout(mContext);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -697,10 +703,10 @@ final class TabBarPopup {
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setMinimumHeight(dp(64));
         view.setPadding(dp(16), dp(10), dp(12), dp(10));
-        Drawable fill = shape(tile.mOn ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, dp(22));
+        Drawable fill = shape(tile.mOn ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.REST_COLOR, dp(22));
         Boolean wasOn = mTileStates.put(tile.label, tile.mOn);
         if (wasOn != null && wasOn != tile.mOn)
-            fill = fade(shape(wasOn ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, dp(22)), fill);
+            fill = fade(shape(wasOn ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.REST_COLOR, dp(22)), fill);
         view.setBackground(pressable(fill, dp(22), textColor));
 
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
@@ -828,7 +834,7 @@ final class TabBarPopup {
         TextView button = text(sign, 18, ExtraKeysStyle.KEY_TEXT_COLOR);
         button.setGravity(Gravity.CENTER);
         button.setContentDescription(description);
-        button.setBackground(pressable(ExtraKeysStyle.KEY_PRESSED_COLOR, dp(18)));
+        button.setBackground(pressable(ExtraKeysStyle.hasKeyBorders() ? ExtraKeysStyle.KEY_PRESSED_COLOR : 0, dp(18)));
         return button;
     }
 
@@ -846,7 +852,7 @@ final class TabBarPopup {
             segment.setSelected(on);
             segment.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
             segment.setPadding(dp(6), dp(9), dp(6), dp(9));
-            segment.setBackground(pressable(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, dp(18)));
+            segment.setBackground(pressable(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.REST_COLOR, dp(18)));
             segment.setOnClickListener(v -> onSelect.accept(index));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) params.leftMargin = dp(6);
@@ -948,7 +954,8 @@ final class TabBarPopup {
         for (Button button : buttons) {
             boolean primary = button.style == Button.PRIMARY, danger = button.style == Button.DANGER;
             int textColor = primary ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : danger ? ExtraKeysStyle.ERROR_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR;
-            int fill = primary ? ExtraKeysStyle.ACCENT_COLOR : danger ? ExtraKeysStyle.ERROR_SOFT_COLOR : ExtraKeysStyle.KEY_PRESSED_COLOR;
+            int fill = primary ? ExtraKeysStyle.ACCENT_COLOR : danger ? ExtraKeysStyle.ERROR_SOFT_COLOR
+                : ExtraKeysStyle.hasKeyBorders() ? ExtraKeysStyle.KEY_PRESSED_COLOR : 0;
             TextView view = text(button.label, 15, textColor);
             view.setTypeface(MEDIUM);
             view.setGravity(Gravity.CENTER);
@@ -1622,7 +1629,7 @@ final class TabBarPopup {
             pill.setEllipsize(TextUtils.TruncateAt.END);
             pill.setPadding(dp(4), 0, dp(4), 0);
             pill.setSelected(on);
-            pill.setBackground(pill(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, dp(14), textColor));
+            pill.setBackground(pill(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.REST_COLOR, dp(14), textColor));
             pill.setOnClickListener(v -> onPick.accept(index));
             row.addView(pill, params);
         }

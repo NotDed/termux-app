@@ -251,7 +251,7 @@ public class TermuxSessionsTabBarController {
     }
 
     private Drawable keycap() {
-        return ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0);
+        return ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.REST_COLOR, 0);
     }
 
     /** The text field on the extra keys' second page. */
@@ -668,9 +668,9 @@ public class TermuxSessionsTabBarController {
      */
     private Drawable getTabBackground(boolean isCurrent, boolean changed, boolean attention) {
         Drawable key = ExtraKeysStyle.keyBackground(mActivity,
-            isCurrent ? ExtraKeysStyle.SOFT_ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, 0);
+            isCurrent ? ExtraKeysStyle.SOFT_ACCENT_COLOR : ExtraKeysStyle.REST_COLOR, 0);
         if (changed) key = TabBarPopup.fade(ExtraKeysStyle.keyBackground(mActivity,
-            isCurrent ? ExtraKeysStyle.KEY_COLOR : ExtraKeysStyle.SOFT_ACCENT_COLOR, 0), key);
+            isCurrent ? ExtraKeysStyle.REST_COLOR : ExtraKeysStyle.SOFT_ACCENT_COLOR, 0), key);
         return attention ? withDot(key, ExtraKeysStyle.ERROR_COLOR, 7) : key;
     }
 

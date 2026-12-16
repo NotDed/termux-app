@@ -530,6 +530,8 @@
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_desc">Share settings, and help with problems</string>
     <string name="settings_about">About</string>
+    <string name="settings_key_borders">Key borders</string>
+    <string name="settings_key_borders_desc">Off: keys, tabs and menus have no boxes</string>
     <string name="settings_text_size">Text size</string>
     <string name="settings_text_size_desc">You can also pinch the terminal</string>
     <string name="settings_margins">Side margins</string>
