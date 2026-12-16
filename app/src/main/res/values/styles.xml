@@ -44,7 +44,6 @@
     </style>
 
 
-    <!-- Tab bar sheets slide in from code, so only their exit is a window animation -->
     <!-- The window covers the screen, so the sheet inside can be kept above the keyboard from its insets -->
     <style name="TabBarSheetDialog" parent="@android:style/Theme.Material.Dialog">
         <item name="android:windowIsFloating">false</item>
@@ -55,13 +54,8 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowAnimationStyle">@style/TabBarSheetAnimation</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
-
-    <style name="TabBarSheetAnimation">
-        <item name="android:windowExitAnimation">@anim/tab_bar_sheet_exit</item>
-    </style>
-
 
     <style name="TermuxAlertDialogStyle" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <!-- Seen in buttons on alert dialog: -->

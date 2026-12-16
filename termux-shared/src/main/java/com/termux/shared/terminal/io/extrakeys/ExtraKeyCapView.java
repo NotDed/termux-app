@@ -22,7 +22,8 @@ import androidx.annotation.Nullable;
 @SuppressLint("ViewConstructor")
 public class ExtraKeyCapView extends Button {
 
-    private static final int FADE_MS = 100;
+    /** Only after a key is let go of: a press shows at once. */
+    private static final int FADE_MS = 200;
 
     /** The keycap, kept so its color can fade without a new drawable for every frame. */
     private final GradientDrawable mCap = new GradientDrawable();
@@ -105,7 +106,7 @@ public class ExtraKeyCapView extends Button {
     private void setCapColor(int color) {
         if (mFade != null) mFade.cancel();
         mFade = null;
-        if (!isAttachedToWindow() || color == mCapColor) {
+        if (!isAttachedToWindow() || mPressedVisual || color == mCapColor) {
             mCapColor = color;
             mCap.setColor(color);
             return;

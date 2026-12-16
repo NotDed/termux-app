@@ -4,16 +4,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
-import java.util.regex.Pattern;
 
 /**
  * Reads and writes the {@code extra-keys} entry of {@code ~/.termux/termux.properties}, keeping
@@ -22,7 +14,6 @@ import java.util.regex.Pattern;
 final class ExtraKeysFile {
 
     static final String PROPERTY = "extra-keys";
-    private static final Pattern ENTRY = Pattern.compile("^\\s*extra-keys\\s*([=:\\s].*)?$");
 
     /** One extra key: a key name or a macro, with an optional label and swipe-up popup. */
     static final class Key {
@@ -120,14 +111,7 @@ final class ExtraKeysFile {
 
     /** The current extra-keys value from the file, or null if it has none. */
     static String read(File file) {
-        if (!file.isFile()) return null;
-        Properties properties = new Properties();
-        try (Reader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
-            properties.load(reader);
-        } catch (Exception e) {
-            return null;
-        }
-        return properties.getProperty(PROPERTY);
+        return PropertiesFile.read(file, PROPERTY);
     }
 
     /**
@@ -135,35 +119,9 @@ final class ExtraKeysFile {
      * in the file stays as it is. Copies the file to {@code backup} first if that doesn't exist yet.
      */
     static void write(File file, File backup, List<List<Key>> layout) throws Exception {
-        List<String> lines = file.isFile()
-            ? new ArrayList<>(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8))
-            : new ArrayList<>();
-        if (file.isFile() && !backup.exists())
-            Files.copy(file.toPath(), backup.toPath());
-
-        List<String> entry = formatEntry(layout);
-
-        int start = -1;
-        for (int i = 0; i < lines.size(); i++) {
-            if (ENTRY.matcher(lines.get(i)).matches()) {
-                start = i;
-                break;
-            }
-        }
-        if (start < 0) {
-            lines.addAll(entry);
-        } else {
-            int end = start;
-            while (end < lines.size() - 1 && continues(lines.get(end))) end++;
-            for (int i = end; i >= start; i--) lines.remove(i);
-            lines.addAll(start, entry);
-        }
-
-        File parent = file.getParentFile();
-        if (parent != null) parent.mkdirs();
-        File temp = new File(file.getPath() + ".tmp");
-        Files.write(temp.toPath(), lines, StandardCharsets.UTF_8);
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        List<String> lines = PropertiesFile.readLines(file);
+        PropertiesFile.replace(lines, PROPERTY, formatEntry(layout));
+        PropertiesFile.write(file, backup, lines);
     }
 
     /**
@@ -179,7 +137,7 @@ final class ExtraKeysFile {
             boolean simple = true;
             for (Key key : row) if (!(key.toJson() instanceof String)) simple = false;
             if (simple) {
-                String json = escape(rowToJson(row));
+                String json = PropertiesFile.escape(rowToJson(row));
                 lines.add("  " + json.substring(0, json.length() - 1) + rowEnd);
                 continue;
             }
@@ -187,24 +145,12 @@ final class ExtraKeysFile {
             for (int k = 0; k < row.size(); k++) {
                 Object json = row.get(k).toJson();
                 String text = json instanceof String ? JSONObject.quote((String) json) : json.toString();
-                lines.add("    " + escape(text) + (k < row.size() - 1 ? ", \\" : " \\"));
+                lines.add("    " + PropertiesFile.escape(text) + (k < row.size() - 1 ? ", \\" : " \\"));
             }
             lines.add("  " + rowEnd);
         }
         lines.add("]");
         return lines;
-    }
-
-    /** A properties line continues on the next one when it ends with an odd number of backslashes. */
-    private static boolean continues(String line) {
-        int count = 0;
-        for (int i = line.length() - 1; i >= 0 && line.charAt(i) == '\\'; i--) count++;
-        return count % 2 == 1;
-    }
-
-    /** Escape backslashes for the properties format. Non-ASCII stays as is, the file is UTF-8. */
-    private static String escape(String value) {
-        return value.replace("\\", "\\\\");
     }
 
 }

@@ -184,106 +184,58 @@
     <string name="title_activity_termux_settings">&TERMUX_APP_NAME; Settings</string>
 
     <!-- Termux App Preferences -->
-    <string name="termux_preferences_title">&TERMUX_APP_NAME;</string>
-    <string name="termux_preferences_summary">Preferences for &TERMUX_APP_NAME; app</string>
 
         <!-- Debugging Preferences -->
-        <string name="termux_debugging_preferences_title">Debugging</string>
-        <string name="termux_debugging_preferences_summary">Preferences for debugging</string>
 
             <!-- Logging Category -->
-            <string name="termux_logging_header">Logging</string>
 
                 <!-- Log Level -->
-                <string name="termux_log_level_title">Log Level</string>
 
                 <!-- Terminal View Key Logging -->
-                <string name="termux_terminal_view_key_logging_enabled_title">Terminal View Key Logging</string>
-                <string name="termux_terminal_view_key_logging_enabled_off">Logs will not have entries for terminal view keys. (Default)</string>
-                <string name="termux_terminal_view_key_logging_enabled_on">Logcat logs will have entries for terminal view keys.
-                    These are very verbose and should be disabled under normal circumstances or will cause performance issues.</string>
 
                 <!-- Plugin Error Notifications -->
-                <string name="termux_plugin_error_notifications_enabled_title">Plugin Error Notifications</string>
-                <string name="termux_plugin_error_notifications_enabled_off">Disable flashes and notifications for plugin errors.</string>
-                <string name="termux_plugin_error_notifications_enabled_on">Show flashes and notifications for plugin errors. (Default)</string>
 
                 <!-- Crash Report Notifications -->
-                <string name="termux_crash_report_notifications_enabled_title">Crash Report Notifications</string>
-                <string name="termux_crash_report_notifications_enabled_off">Disable notifications for crash reports.</string>
-                <string name="termux_crash_report_notifications_enabled_on">Show notifications for crash reports. (Default)</string>
 
 
         <!-- Terminal IO Preferences -->
-        <string name="termux_terminal_io_preferences_title">Terminal I/O</string>
-        <string name="termux_terminal_io_preferences_summary">Preferences for terminal I/O</string>
 
             <!-- Keyboard Category -->
-            <string name="termux_keyboard_header">Keyboard</string>
 
                 <!-- Soft Keyboard -->
-                <string name="termux_soft_keyboard_enabled_title">Soft Keyboard Enabled</string>
-                <string name="termux_soft_keyboard_enabled_off">Soft keyboard will be disabled.</string>
-                <string name="termux_soft_keyboard_enabled_on">Soft keyboard will be enabled. (Default)</string>
 
                 <!-- Soft Keyboard Only If No Hardware-->
-                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Soft Keyboard Only If No Hardware</string>
-                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_off">Soft keyboard will be enabled even if
-                    hardware keyboard is connected. (Default)</string>
-                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_on">Soft keyboard will be enabled only if
-                    no hardware keyboard is connected.</string>
 
 
         <!-- Terminal View Preferences -->
-        <string name="termux_terminal_view_preferences_title">Terminal View</string>
-        <string name="termux_terminal_view_preferences_summary">Preferences for terminal view</string>
 
             <!-- View Category -->
-            <string name="termux_terminal_view_view_header">View</string>
 
                 <!-- Terminal View Margin Adjustment -->
-                <string name="termux_terminal_view_terminal_margin_adjustment_title">Terminal Margin Adjustment</string>
-                <string name="termux_terminal_view_terminal_margin_adjustment_off">Terminal margin adjustment will be disabled.</string>
-                <string name="termux_terminal_view_terminal_margin_adjustment_on">Terminal margin adjustment will be enabled.
-                    It should be enabled to try to fix the issue where soft keyboard covers part of extra keys/terminal view.
-                    If it causes screen flickering on your devices, then disable it. (Default)</string>
 
 
 
     <!-- Termux:API App Preferences -->
-    <string name="termux_api_preferences_title">&TERMUX_API_APP_NAME;</string>
-    <string name="termux_api_preferences_summary">Preferences for &TERMUX_API_APP_NAME; app</string>
 
 
 
     <!-- Termux:Float App Preferences -->
-    <string name="termux_float_preferences_title">&TERMUX_FLOAT_APP_NAME;</string>
-    <string name="termux_float_preferences_summary">Preferences for &TERMUX_FLOAT_APP_NAME; app</string>
 
 
 
     <!-- Termux:Tasker App Preferences -->
-    <string name="termux_tasker_preferences_title">&TERMUX_TASKER_APP_NAME;</string>
-    <string name="termux_tasker_preferences_summary">Preferences for &TERMUX_TASKER_APP_NAME; app</string>
 
 
 
     <!-- Termux:Widget App Preferences -->
-    <string name="termux_widget_preferences_title">&TERMUX_WIDGET_APP_NAME;</string>
-    <string name="termux_widget_preferences_summary">Preferences for &TERMUX_WIDGET_APP_NAME; app</string>
 
 
 
     <!-- About Preference -->
-    <string name="about_preference_title">About</string>
 
     <!-- Donate Preference -->
-    <string name="donate_preference_title">Donate</string>
 
     <string name="title_ssh_hosts">SSH hosts</string>
-    <string name="feature_group_keys">Bar keys</string>
-    <string name="feature_group_ssh">SSH tabs</string>
-    <string name="feature_group_sessions">Sessions</string>
     <string name="feature_claude_usage_desc">Plan usage of every Claude account</string>
     <string name="feature_vpn_desc">Turn the VPN script on and off</string>
     <string name="feature_forwards_desc">SSH port forwards from ~/.termux/forwards</string>
@@ -313,7 +265,6 @@
     <string name="msg_paste_image_no_camera">No camera app available</string>
     <string name="msg_paste_image_failed">Couldn\'t read it (documents up to 32 MB)</string>
     <string name="msg_paste_image_some_failed">Some could not be read and were skipped (documents up to 32 MB)</string>
-    <string name="feature_group_keyboard">Keyboard</string>
     <string name="feature_tap_opens_keyboard">Tap terminal to open keyboard</string>
     <string name="feature_tap_opens_keyboard_desc">Off: the keyboard only opens with the ⌨ key or ☰ → Keyboard</string>
     <string name="feature_smart_summary">Smart notification summaries</string>
@@ -397,14 +348,12 @@
     <string name="tile_off">Off</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_tools_extra_keys">Extra keys</string>
-    <string name="action_termux_settings">Termux settings</string>
     <string name="action_new_named_session">New named session</string>
     <string name="action_failsafe_session">Failsafe session</string>
     <string name="msg_failsafe_desc">Plain Android shell, for when your setup won\'t start</string>
     <string name="msg_failsafe_shortcut">The Termux icon\'s long-press \"Failsafe\" shortcut also works</string>
     <string name="action_create">Create</string>
     <string name="action_close">Close</string>
-    <string name="feature_group_ai">Claude API</string>
     <string name="feature_ai">Claude helpers</string>
     <string name="feature_ai_desc">What happened?, Ask for a command, Ask Claude on failures, Name with AI</string>
     <string name="feature_ai_main_model">Model for explanations and commands</string>
@@ -423,7 +372,6 @@
     <string name="action_ai_name">✨ Name with AI</string>
     <string name="msg_ai_name_desc">A short name from what this tab is doing</string>
     <string name="action_ai_command">✨ Ask for a command</string>
-    <string name="msg_ai_command_desc">Describe it, get a command for the current tab</string>
     <string name="action_ai_diagnose">✨ Ask Claude</string>
     <string name="action_ai_ask">Ask</string>
     <string name="title_ai_explain">What happened?</string>
@@ -459,7 +407,6 @@
     <string name="feature_tabs_at_bottom_desc">Leaves room for more shortcuts next to ☰. Off: tabs and keys share one row</string>
     <string name="feature_record_key_use">Record key use</string>
     <string name="feature_record_key_use_desc">Special keys and shortcuts, never what you type · Documents/Termux/key-usage</string>
-    <string name="feature_group_look">Look</string>
     <string name="title_theme">Theme</string>
     <string name="theme_wallpaper">Wallpaper</string>
     <string name="theme_ocean">Ocean</string>
@@ -580,5 +527,95 @@
         <item quantity="one">%d entry</item>
         <item quantity="other">%d entries</item>
     </plurals>
+
+
+    <!-- Settings -->
+    <string name="settings_look">Look</string>
+    <string name="settings_look_desc">%1$s · text size %2$d</string>
+    <string name="settings_bar">Bar and shortcuts</string>
+    <string name="settings_bar_desc_own">Sessions in their own row</string>
+    <string name="settings_bar_desc_shared">Sessions and keys in one row</string>
+    <string name="settings_terminal">Terminal</string>
+    <string name="settings_terminal_desc">Cursor, bell, scrollback and links</string>
+    <string name="settings_keyboard">Keyboard</string>
+    <string name="settings_keyboard_desc">On-screen keyboard, extra keys, volume and Back</string>
+    <string name="settings_sessions">Sessions</string>
+    <string name="settings_sessions_desc">Restore, notifications and screen</string>
+    <string name="settings_ai">AI</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_desc">Share settings, and help with problems</string>
+    <string name="settings_about">About</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="settings_text_size_desc">You can also pinch the terminal</string>
+    <string name="settings_margins">Side margins</string>
+    <string name="settings_fullscreen">Full screen</string>
+    <string name="settings_fullscreen_desc">Hides the status bar, after you close and open Termux again</string>
+    <string name="settings_cursor">Cursor</string>
+    <string name="settings_cursor_block">Block</string>
+    <string name="settings_cursor_bar">Bar</string>
+    <string name="settings_cursor_underline">Underline</string>
+    <string name="settings_blink">Cursor blinking</string>
+    <string name="settings_blink_off">Off</string>
+    <string name="settings_blink_slow">Slow</string>
+    <string name="settings_blink_normal">Normal</string>
+    <string name="settings_blink_fast">Fast</string>
+    <string name="settings_bell">When a program rings the bell</string>
+    <string name="settings_bell_vibrate">Vibrate</string>
+    <string name="settings_bell_beep">Beep</string>
+    <string name="settings_bell_ignore">Nothing</string>
+    <string name="settings_scrollback">Lines you can scroll back</string>
+    <string name="settings_scrollback_2000">2,000</string>
+    <string name="settings_scrollback_5000">5,000</string>
+    <string name="settings_scrollback_10000">10,000</string>
+    <string name="settings_scrollback_50000">50,000</string>
+    <string name="settings_scrollback_desc">For new tabs. More lines use more memory.</string>
+    <string name="settings_links">Tap to open links</string>
+    <string name="settings_links_desc">Opens a link in the terminal with one tap</string>
+    <string name="settings_folder">Start folder</string>
+    <string name="settings_folder_desc">Where new tabs open</string>
+    <string name="settings_folder_missing">That folder doesn\'t exist</string>
+    <string name="settings_keyboard_screen">On-screen keyboard</string>
+    <string name="settings_soft_keyboard">Use the on-screen keyboard</string>
+    <string name="settings_soft_keyboard_desc">Off: it never opens in the terminal</string>
+    <string name="settings_soft_keyboard_hardware">Only without a physical keyboard</string>
+    <string name="settings_soft_keyboard_hardware_desc">Doesn\'t open while one is connected</string>
+    <string name="settings_keyboard_start">Keep it closed when Termux opens</string>
+    <string name="settings_volume">Volume keys</string>
+    <string name="settings_volume_keys">Ctrl and Fn</string>
+    <string name="settings_volume_volume">Change the volume</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_back_back">Goes back</string>
+    <string name="settings_back_escape">Sends Escape</string>
+    <string name="settings_keys_height">Extra keys height</string>
+    <string name="settings_all_caps">Labels in capitals</string>
+    <string name="settings_screen_on">Keep the screen on</string>
+    <string name="settings_screen_on_desc">While Termux is open</string>
+    <string name="settings_share_desc">Send them to another device</string>
+    <string name="settings_reload">Reload termux.properties</string>
+    <string name="settings_reload_desc">After editing the file yourself</string>
+    <string name="settings_reload_done">Reloaded</string>
+    <string name="settings_problems">If something goes wrong</string>
+    <string name="settings_margin_fix">Fix the keyboard covering the terminal</string>
+    <string name="settings_margin_fix_desc">Only if the last lines are hidden behind it</string>
+    <string name="settings_crash_notify">Tell me when Termux crashes</string>
+    <string name="settings_plugin_notify">Tell me when a plugin fails</string>
+    <string name="settings_key_logging">Log every key pressed</string>
+    <string name="settings_key_logging_desc">For finding keyboard problems. Includes what you type</string>
+    <string name="settings_log_level">How much to log</string>
+    <string name="settings_log_level_of">How much %1$s logs</string>
+    <string name="settings_log_normal">Normal</string>
+    <string name="settings_log_debug">Debug</string>
+    <string name="settings_log_verbose">All</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_device">Device</string>
+    <string name="settings_report">Full report</string>
+    <string name="settings_report_desc">App and device details, to share when asking for help</string>
+    <string name="settings_wiki">Termux wiki</string>
+    <string name="settings_source">Termux on GitHub</string>
+    <string name="settings_donate">Donate to Termux</string>
+    <string name="settings_save_failed">Couldn\'t save it (%1$s)</string>
+    <string name="action_less">Less: %1$s</string>
+    <string name="action_more">More: %1$s</string>
+    <string name="msg_stepper_reset">tap the number for %1$s</string>
 
 </resources>

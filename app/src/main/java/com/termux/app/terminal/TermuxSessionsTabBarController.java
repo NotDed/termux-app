@@ -82,6 +82,9 @@ public class TermuxSessionsTabBarController {
     private final View mSnippetsButton;
     private final View mAskAiButton;
 
+    /** The session whose tab was last drawn as the current one. */
+    private TerminalSession mShownCurrent;
+
     private final Runnable mSaveRunnable = this::saveSessions;
 
     public TermuxSessionsTabBarController(TermuxActivity activity, List<TermuxSession> sessions,
@@ -488,10 +491,7 @@ public class TermuxSessionsTabBarController {
         addToolsLink(sheet, R.drawable.ic_tb_edit, R.string.action_edit_extra_keys, () -> ExtraKeysEditor.show(mActivity));
         addToolsLink(sheet, R.drawable.ic_tb_share, R.string.action_settings_export_row, () -> SettingsTransfer.showExport(mActivity));
         addToolsLink(sheet, R.drawable.ic_tb_import, R.string.action_settings_import_row, () -> SettingsTransfer.startImport(mActivity));
-        addToolsLink(sheet, R.drawable.ic_tb_terminal, R.string.action_termux_settings, () ->
-            mActivity.startActivity(new android.content.Intent(mActivity, com.termux.app.activities.SettingsActivity.class)));
-        addToolsLink(sheet, R.drawable.ic_tb_settings, R.string.action_tabbar_settings, () ->
-            TabBarFeatures.showDialog(mActivity, this::applyFeatures));
+        addToolsLink(sheet, R.drawable.ic_tb_settings, R.string.action_tabbar_settings, () -> SettingsPanels.show(mActivity));
     }
 
     private void addToolsLink(TabBarPopup sheet, int icon, int label, Runnable open) {
@@ -559,7 +559,8 @@ public class TermuxSessionsTabBarController {
             tab.setText(emoji != null ? emoji : getTabTitle(i, session));
 
             boolean isCurrent = session == current;
-            tab.setBackground(ExtraKeysStyle.keyRipple(mActivity, getTabBackground(isCurrent, SessionAttention.has(session)),
+            boolean changed = mShownCurrent != null && isCurrent != (session == mShownCurrent);
+            tab.setBackground(ExtraKeysStyle.keyRipple(mActivity, getTabBackground(isCurrent, changed, SessionAttention.has(session)),
                 ExtraKeysStyle.KEY_TEXT_COLOR));
             tab.setTypeface(null, isCurrent ? Typeface.BOLD : Typeface.NORMAL);
 
@@ -586,6 +587,8 @@ public class TermuxSessionsTabBarController {
             if (isCurrent) currentTab = tab;
         }
 
+        mShownCurrent = current;
+
         // Keep the current tab in view, and let swipes switch sessions only while nothing scrolls
         final View shownTab = currentTab;
         mTabsScroll.post(() -> {
@@ -609,9 +612,11 @@ public class TermuxSessionsTabBarController {
     /**
      * A tab's background: a keycap filled with the soft accent for the current tab, dim for the others, plus a red dot in the top corner when the session needs attention.
      */
-    private Drawable getTabBackground(boolean isCurrent, boolean attention) {
+    private Drawable getTabBackground(boolean isCurrent, boolean changed, boolean attention) {
         Drawable key = ExtraKeysStyle.keyBackground(mActivity,
             isCurrent ? ExtraKeysStyle.SOFT_ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, 0);
+        if (changed) key = TabBarPopup.fade(ExtraKeysStyle.keyBackground(mActivity,
+            isCurrent ? ExtraKeysStyle.KEY_COLOR : ExtraKeysStyle.SOFT_ACCENT_COLOR, 0), key);
         return attention ? withDot(key, TabBarPopup.DOT_RED, 7) : key;
     }
 

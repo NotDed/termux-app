@@ -53,7 +53,6 @@ final class ExtraKeysGrid extends ViewGroup {
 
     private static final int ROW_HEIGHT_DP = 44;
     private static final int HANDLE_WIDTH_DP = 28;
-    private static final int MOVE_MS = 150;
 
     private final boolean mEditRows;
     /** Each row is one block, dragged from anywhere on it. */
@@ -213,7 +212,7 @@ final class ExtraKeysGrid extends ViewGroup {
         }
         view.setTranslationX(oldX - left);
         view.setTranslationY(oldY - top);
-        view.animate().translationX(0).translationY(0).setDuration(MOVE_MS);
+        view.animate().translationX(0).translationY(0).setDuration(Motion.MOVE_MS).setInterpolator(Motion.STANDARD);
     }
 
     @Override

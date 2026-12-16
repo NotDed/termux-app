@@ -37,9 +37,9 @@ import com.termux.shared.data.DataUtils;
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY;
 import com.termux.app.activities.HelpActivity;
-import com.termux.app.activities.SettingsActivity;
 import com.termux.shared.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.app.terminal.TermuxSessionsListViewController;
+import com.termux.app.terminal.SettingsPanels;
 import com.termux.app.terminal.TermuxSessionsTabBarController;
 import com.termux.app.terminal.SessionRestore;
 import com.termux.app.terminal.io.TerminalToolbarViewPager;
@@ -435,6 +435,8 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
         // Update the {@link TerminalSession} and {@link TerminalEmulator} clients.
         mTermuxService.setTermuxTerminalSessionClient(mTermuxTerminalSessionClient);
+
+        openSettingsIfAsked(getIntent());
     }
 
     @Override
@@ -585,6 +587,18 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         if (mTermuxSessionsTabBarController != null) mTermuxSessionsTabBarController.restyle();
     }
 
+    /** Set when opened to show the Settings, see {@link com.termux.app.activities.SettingsActivity}. */
+    public static final String EXTRA_OPEN_SETTINGS = "com.termux.app.extra.OPEN_SETTINGS";
+
+    private void openSettingsIfAsked(Intent intent) {
+        if (intent == null || mTermuxService == null || !intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) return;
+        // Only once, not again when the activity is recreated
+        intent.removeExtra(EXTRA_OPEN_SETTINGS);
+        mTerminalView.postDelayed(() -> {
+            if (mIsVisible && !isFinishing()) SettingsPanels.show(this);
+        }, 300);
+    }
+
     /** Reload termux.properties and restyle, like termux-reload-settings. */
     public void reloadStyling() {
         reloadActivityStyling();
@@ -617,7 +631,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
     private void setSettingsButtonView() {
         ImageButton settingsButton = findViewById(R.id.settings_button);
         settingsButton.setOnClickListener(v -> {
-            startActivity(new Intent(this, SettingsActivity.class));
+            SettingsPanels.show(this);
         });
     }
 
@@ -751,7 +765,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
                 startActivity(new Intent(this, HelpActivity.class));
                 return true;
             case CONTEXT_MENU_SETTINGS_ID:
-                startActivity(new Intent(this, SettingsActivity.class));
+                SettingsPanels.show(this);
                 return true;
             case CONTEXT_MENU_REPORT_ID:
                 mTermuxTerminalViewClient.reportIssueFromTranscript();
@@ -865,6 +879,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         super.onNewIntent(intent);
         setIntent(intent);
         openAttentionSession(intent);
+        openSettingsIfAsked(intent);
     }
 
     /** Switch to the tab a "needs attention" notification is about, then forget the request. */

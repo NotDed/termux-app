@@ -10,7 +10,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -26,7 +25,6 @@ import com.termux.app.TermuxActivity;
 import com.termux.shared.settings.properties.TermuxPropertyConstants;
 import com.termux.shared.terminal.io.extrakeys.ExtraKeyButton;
 import com.termux.shared.terminal.io.extrakeys.ExtraKeysStyle;
-import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.view.KeyboardUtils;
 
 import java.io.File;
@@ -45,7 +43,6 @@ import java.util.Map;
 final class ExtraKeysEditor {
 
     private static final int MAX_UNDO = 20;
-    private static final int PAGE_MS = 220;
     /** Combinations longer than this don't fit as steps in a row, and are edited as code. */
     private static final int MAX_STEPS = 8;
 
@@ -61,6 +58,7 @@ final class ExtraKeysEditor {
     @Nullable private final TabBarPopup.Back mBack;
 
     private Dialog mDialog;
+    private boolean mClosed;
     private FrameLayout mFrame;
     private final Deque<View> mPages = new ArrayDeque<>();
     private ExtraKeysGrid mGrid;
@@ -85,8 +83,7 @@ final class ExtraKeysEditor {
         mActivity = activity;
         mKeyboardWasOpen = TabBarPopup.takeKeyboard();
         mBack = TabBarPopup.takeBack();
-        mFile = !TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE.isFile() && TermuxConstants.TERMUX_PROPERTIES_SECONDARY_FILE.isFile()
-            ? TermuxConstants.TERMUX_PROPERTIES_SECONDARY_FILE : TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE;
+        mFile = PropertiesFile.current();
 
         String current = ExtraKeysFile.read(mFile);
         try {
@@ -119,9 +116,9 @@ final class ExtraKeysEditor {
         if (window != null) {
             TabBarPopup.coverScreen(window);
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setWindowAnimations(0);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
-        mDialog.setOnDismissListener(d -> TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen));
         addMainPage();
         try {
             mDialog.show();
@@ -129,7 +126,7 @@ final class ExtraKeysEditor {
             return;
         }
         mFrame.setTranslationY(mActivity.getResources().getDisplayMetrics().heightPixels);
-        mFrame.animate().translationY(0).setDuration(PAGE_MS).setInterpolator(new DecelerateInterpolator(2f));
+        mFrame.animate().translationY(0).setDuration(Motion.OPEN_MS).setInterpolator(Motion.STANDARD);
     }
 
     /** Add a page with a title bar over the others. {@code actions} go at the end of the bar. */
@@ -165,14 +162,14 @@ final class ExtraKeysEditor {
         mFrame.addView(page);
         if (first) return;
         page.setTranslationX(mFrame.getWidth());
-        page.animate().translationX(0).setDuration(PAGE_MS).setInterpolator(new DecelerateInterpolator(2f));
+        page.animate().translationX(0).setDuration(Motion.FORWARD_MS).setInterpolator(Motion.STANDARD);
     }
 
     private void closePage() {
         if (mPages.size() < 2) return;
         View page = mPages.pop();
         KeyboardUtils.hideSoftKeyboard(mActivity, page);
-        page.animate().translationX(mFrame.getWidth()).setDuration(PAGE_MS).withEndAction(() -> mFrame.removeView(page));
+        page.animate().translationX(mFrame.getWidth()).setDuration(Motion.BACK_MS).setInterpolator(Motion.STANDARD).withEndAction(() -> mFrame.removeView(page));
     }
 
     private void back() {
@@ -203,13 +200,18 @@ final class ExtraKeysEditor {
     }
 
     private void close(boolean goBack) {
-        if (goBack && mBack != null) {
-            TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen);
-            // Shown under this screen, which then uncovers it
-            TabBarPopup.goBack(mBack);
-            mDialog.setOnDismissListener(null);
-        }
-        mDialog.dismiss();
+        if (mClosed) return;
+        mClosed = true;
+        TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen);
+        if (mDialog.getWindow() != null)
+            mDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        // Shown under this screen, which then uncovers it
+        if (goBack && mBack != null) TabBarPopup.goBack(mBack);
+        mFrame.animate().translationY(mFrame.getHeight()).setDuration(Motion.CLOSE_MS).setInterpolator(Motion.LEAVE).withEndAction(() -> {
+            try {
+                mDialog.dismiss();
+            } catch (Exception ignored) {}
+        });
     }
 
     private void save() {
@@ -702,7 +704,7 @@ final class ExtraKeysEditor {
             page.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_ai_asking), null, null);
             ClaudeAssistant.editExtraKeys(mActivity, json, ClaudeAssistant.mask(wanted), answer -> {
                 // Ignored if the user left the page meanwhile
-                if (!mDialog.isShowing() || mPages.peek() != shown) return;
+                if (mClosed || !mDialog.isShowing() || mPages.peek() != shown) return;
                 if (answer.error != null || answer.layoutJson == null) {
                     renderAskPage(page, wanted, answer.error != null ? answer.error : mActivity.getString(R.string.msg_ai_no_answer));
                     return;
@@ -750,7 +752,7 @@ final class ExtraKeysEditor {
             input.requestFocus();
             InputMethodManager manager = (InputMethodManager) mActivity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
             if (manager != null) manager.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-        }, PAGE_MS);
+        }, Motion.FORWARD_MS);
     }
 
 }
