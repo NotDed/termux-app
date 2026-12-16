@@ -286,11 +286,19 @@ public final class SettingsPanels {
             panel.dismiss();
             showReport(mActivity);
         });
-        panel.addLinkRow(R.drawable.ic_tb_document, text(R.string.settings_wiki), TermuxConstants.TERMUX_WIKI_URL,
+        panel.addLinkRow(R.drawable.ic_tb_info, text(R.string.action_open_help), text(R.string.settings_help_desc), () -> {
+            panel.dismiss();
+            mActivity.startActivity(new android.content.Intent(mActivity, com.termux.app.activities.HelpActivity.class));
+        });
+        panel.addLinkRow(R.drawable.ic_tb_warning, text(R.string.action_report_issue), text(R.string.settings_report_issue_desc), () -> {
+            panel.dismiss();
+            mActivity.getTermuxTerminalViewClient().reportIssueFromTranscript();
+        });
+        panel.addLinkRow(R.drawable.ic_tb_link, text(R.string.settings_wiki), TermuxConstants.TERMUX_WIKI_URL,
             () -> ShareUtils.openURL(mActivity, TermuxConstants.TERMUX_WIKI_URL));
-        panel.addLinkRow(R.drawable.ic_tb_document, text(R.string.settings_source), TermuxConstants.TERMUX_GITHUB_REPO_URL,
+        panel.addLinkRow(R.drawable.ic_tb_link, text(R.string.settings_source), TermuxConstants.TERMUX_GITHUB_REPO_URL,
             () -> ShareUtils.openURL(mActivity, TermuxConstants.TERMUX_GITHUB_REPO_URL));
-        panel.addLinkRow(R.drawable.ic_tb_document, text(R.string.settings_donate), TermuxConstants.TERMUX_DONATE_URL,
+        panel.addLinkRow(R.drawable.ic_tb_link, text(R.string.settings_donate), TermuxConstants.TERMUX_DONATE_URL,
             () -> ShareUtils.openURL(mActivity, TermuxConstants.TERMUX_DONATE_URL));
         panel.showModal(true, null);
     }

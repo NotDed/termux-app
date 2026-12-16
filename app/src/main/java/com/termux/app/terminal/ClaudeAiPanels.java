@@ -55,7 +55,7 @@ final class ClaudeAiPanels {
                 String request = input[0].getText().toString().trim();
                 if (request.isEmpty()) return;
                 panel.clearRows();
-                panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_ai_asking), null, null);
+                panel.addProgress(activity.getString(R.string.msg_ai_asking));
                 panel.relayout();
                 ClaudeAssistant.command(activity, where, ClaudeAssistant.mask(request), answer -> {
                     boolean saved = record(activity, session, AiHistory.KIND_COMMAND,
@@ -125,7 +125,7 @@ final class ClaudeAiPanels {
             String key = input[0].getText().toString().trim();
             if (key.isEmpty()) return;
             panel.clearRows();
-            panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_ai_key_checking), null, null);
+            panel.addProgress(activity.getString(R.string.msg_ai_key_checking));
             panel.relayout();
             ClaudeAssistant.testKey(key, answer -> {
                 if (answer.error != null) {
@@ -165,7 +165,7 @@ final class ClaudeAiPanels {
 
     private static TabBarPopup loading(TermuxActivity activity, String title, String sending) {
         TabBarPopup panel = new TabBarPopup(activity, title);
-        panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_ai_asking), null, null);
+        panel.addProgress(activity.getString(R.string.msg_ai_asking));
         panel.addFooter(sending);
         panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel));
         panel.showModal(true, null);
@@ -203,7 +203,7 @@ final class ClaudeAiPanels {
         java.util.List<AiHistory.Entry> entries = AiHistory.list(activity, session);
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_ai_history));
         if (entries.isEmpty()) {
-            panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_ai_history_empty), null, null);
+            panel.addEmpty(R.drawable.ic_tb_ai, activity.getString(R.string.title_ai_history_empty), activity.getString(R.string.msg_ai_history_empty), null, null);
         }
         java.text.DateFormat time = android.text.format.DateFormat.getTimeFormat(activity);
         java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault());

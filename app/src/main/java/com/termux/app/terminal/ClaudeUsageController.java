@@ -37,9 +37,6 @@ import java.util.concurrent.Executors;
 public class ClaudeUsageController {
 
     private static final long AUTO_REFRESH_MS = 5 * 60 * 1000;
-    private static final int AMBER = 0xFFFFC107;
-    private static final int RED = 0xFFEF5350;
-    private static final int GREEN = 0xFF66BB6A;
 
     private static final String PREFS_NAME = "claude_usage";
     private static final String KEY_CACHE_PREFIX = "cache_";
@@ -150,7 +147,7 @@ public class ClaudeUsageController {
             if (lines > 0) text.append('\n');
             int start = text.length();
             text.append(String.valueOf(primary.percent)).append('%');
-            text.setSpan(new ForegroundColorSpan(primary.color(ExtraKeysStyle.KEY_TEXT_COLOR, AMBER, RED)),
+            text.setSpan(new ForegroundColorSpan(primary.color(ExtraKeysStyle.KEY_TEXT_COLOR, ExtraKeysStyle.WARN_COLOR, ExtraKeysStyle.ERROR_COLOR)),
                 start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             lines++;
         }
@@ -211,7 +208,7 @@ public class ClaudeUsageController {
                 oldestFetch = Math.min(oldestFetch, state.lastGood.fetchedAt);
                 for (ClaudeUsage.Limit limit : state.lastGood.limits) {
                     mPopup.addMeterRow(limit.label, limit.percent, formatReset(limit.resetsAt),
-                        limit.color(GREEN, AMBER, RED));
+                        limit.color(ExtraKeysStyle.OK_COLOR, ExtraKeysStyle.WARN_COLOR, ExtraKeysStyle.ERROR_COLOR));
                 }
             } else if (state.lastFailure == null && mFetching) {
                 mPopup.addFooter(mActivity.getString(R.string.msg_claude_usage_loading));

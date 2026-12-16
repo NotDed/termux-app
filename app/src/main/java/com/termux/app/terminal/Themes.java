@@ -64,6 +64,7 @@ public final class Themes {
     private static final String KEY_ACCENT = "theme_accent";
     private static final String KEY_BACKGROUND = "theme_background";
     private static final String KEY_TERMINAL = "theme_terminal";
+    private static final String KEY_ICON = "theme_icon";
     private static final int DEFAULT_CUSTOM_ACCENT = 0xFF4DD0C4;
     /** How light a custom accent is, between its hue and strength. */
     private static final float ACCENT_LIGHTNESS = 0.7f;
@@ -89,7 +90,7 @@ public final class Themes {
     }
 
     private static int[] uiColors(Context context, Theme theme) {
-        if (theme.id.equals(WALLPAPER)) return ExtraKeysStyle.wallpaperOrDefaultColors(context);
+        if (theme.id.equals(WALLPAPER)) return ThemePalette.complete(ExtraKeysStyle.wallpaperOrDefaultColors(context));
         if (theme.id.equals(CLASSIC)) return ExtraKeysStyle.defaultColors();
         return ThemePalette.ui(theme.accent, theme.background);
     }
@@ -117,6 +118,13 @@ public final class Themes {
         if (colors != null)
             for (int i = 0; i < colors.length; i++) properties.setProperty(ThemePalette.terminalName(i), ThemePalette.toHex(colors[i]));
         return properties;
+    }
+
+    /** The app icon to use: today's black one until a theme is chosen, or if the icon shouldn't follow it. */
+    static String appIcon(Context context) {
+        if (!prefs(context).contains(KEY_THEME) || !prefs(context).getBoolean(KEY_ICON, true)) return AppIcon.BLACK;
+        Theme theme = current(context);
+        return theme.id.equals(CLASSIC) ? AppIcon.BLACK : AppIcon.closest(uiColors(context, theme)[5]);
     }
 
     static String currentName(Context context) {
@@ -160,6 +168,8 @@ public final class Themes {
                 prefs(activity).edit().putBoolean(KEY_TERMINAL, checked).apply();
                 activity.applyTheme();
             });
+        panel.addSwitchRow(activity.getString(R.string.theme_icon), activity.getString(R.string.theme_icon_desc), false,
+            prefs(activity).getBoolean(KEY_ICON, true), checked -> prefs(activity).edit().putBoolean(KEY_ICON, checked).apply());
         if (TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE.isFile())
             panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_theme_colors_file), null, null);
         panel.showModal(true, null);

@@ -294,7 +294,7 @@ public class PluginUtils {
         builder.setSmallIcon(R.drawable.ic_error_notification);
 
         // Set background color for small notification icon
-        builder.setColor(0xFF607D8B);
+        builder.setColor(com.termux.shared.terminal.io.extrakeys.ExtraKeysStyle.ACCENT_COLOR);
 
         // Dismiss on click
         builder.setAutoCancel(true);

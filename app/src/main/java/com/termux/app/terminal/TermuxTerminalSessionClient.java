@@ -1,15 +1,10 @@
 package com.termux.app.terminal;
 
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
-import android.text.TextUtils;
 import android.widget.ListView;
 
 import com.termux.R;
@@ -372,8 +367,10 @@ public class TermuxTerminalSessionClient extends TermuxTerminalSessionClientBase
         if (service == null) return null;
 
         if (service.getTermuxSessionsSize() >= MAX_SESSIONS) {
-            new AlertDialog.Builder(mActivity).setTitle(R.string.title_max_terminals_reached).setMessage(R.string.msg_max_terminals_reached)
-                .setPositiveButton(android.R.string.ok, null).show();
+            TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.title_max_terminals_reached));
+            panel.addText(mActivity.getString(R.string.msg_max_terminals_reached));
+            panel.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
+            panel.showModal(true, null);
             return null;
         } else {
             if (workingDirectory == null) {

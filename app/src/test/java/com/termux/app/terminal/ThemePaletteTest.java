@@ -14,7 +14,16 @@ public class ThemePaletteTest {
         for (int background = 0; background < 3; background++) {
             String name = ThemePalette.toHex(accent) + "/" + background + " ";
             int[] ui = ThemePalette.ui(accent, background);
-            Assert.assertEquals(13, ui.length);
+            Assert.assertEquals(20, ui.length);
+            // A panel is seen on the background, and a row on a panel
+            double panel = ThemePalette.contrast(ui[13], ui[0]), row = ThemePalette.contrast(ui[1], ui[13]);
+            Assert.assertTrue(name + "panel " + panel, panel >= 1.04);
+            Assert.assertTrue(name + "row " + row, row >= 1.04);
+            for (int status = 14; status <= 16; status++)
+                for (int behind : new int[]{ui[13], ui[1]}) check(name + "status " + status, ui[status], behind, ThemePalette.TEXT_CONTRAST);
+            for (int i = 0; i < 2; i++) check(name + "status on soft " + i, ui[14 + i], ui[17 + i], ThemePalette.TEXT_CONTRAST);
+            for (int soft = 17; soft <= 19; soft++) check(name + "text on soft " + soft, ui[9], ui[soft], ThemePalette.TEXT_CONTRAST);
+            for (int text : new int[]{ui[9], ui[10], ui[5]}) check(name + "on panel", text, ui[13], ThemePalette.TEXT_CONTRAST);
             for (int behind : new int[]{ui[0], ui[1]}) {
                 check(name + "text", ui[9], behind, ThemePalette.TEXT_CONTRAST);
                 check(name + "hint", ui[10], behind, ThemePalette.TEXT_CONTRAST);

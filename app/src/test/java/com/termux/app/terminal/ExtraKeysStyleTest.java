@@ -16,7 +16,7 @@ public class ExtraKeysStyleTest {
     /** Without a wallpaper palette (before Android 12) the colors stay the original cyan on black. */
     @Test
     public void defaultColorsBeforeAndroid12() {
-        Assert.assertFalse(ExtraKeysStyle.loadColors(RuntimeEnvironment.systemContext));
+        Assert.assertFalse(ExtraKeysStyle.setColors(ExtraKeysStyle.wallpaperOrDefaultColors(RuntimeEnvironment.systemContext)));
         Assert.assertEquals(0xFF000000, ExtraKeysStyle.PANEL_COLOR);
         Assert.assertEquals(0xFF16161A, ExtraKeysStyle.KEY_COLOR);
         Assert.assertEquals(0xFF2C2C33, ExtraKeysStyle.KEY_PRESSED_COLOR);

@@ -12,7 +12,7 @@ import java.util.Arrays;
 
 /**
  * Design tokens for the keycap look shared by the {@link ExtraKeysView}, the session tab bar and its
- * panels. On Android 12+ the colors come from the wallpaper, see {@link #loadColors}; the values
+ * panels. On Android 12+ the colors come from the wallpaper, see {@link #wallpaperOrDefaultColors}; the values
  * below are used everywhere else.
  */
 public final class ExtraKeysStyle {
@@ -44,11 +44,22 @@ public final class ExtraKeysStyle {
     public static int CONTROL_COLOR;
     /** Hints in empty fields, and status dots of things that are off. */
     public static int DISABLED_TEXT_COLOR;
+    /** Panels, between the background and the keys. */
+    public static int SHEET_COLOR;
+    /** What went wrong, needs attention, or is fine. */
+    public static int ERROR_COLOR;
+    public static int WARN_COLOR;
+    public static int OK_COLOR;
+    /** Behind errors, warnings and information. */
+    public static int ERROR_SOFT_COLOR;
+    public static int WARN_SOFT_COLOR;
+    public static int INFO_SOFT_COLOR;
 
     /** Colors without a wallpaper palette, in the order of {@link #apply}. */
     private static final int[] DEFAULT_COLORS = {
         0xFF000000, 0xFF16161A, 0xFF2C2C33, 0xFF26262C, 0xFF26262C,
-        0xFF80DEEA, 0xFF0E0E10, 0xFF1F4A50, 0xFF80DEEA, 0xFFECECEC, 0xFF9A9AA2, 0xFF8A8A92, 0xFF6E6E78};
+        0xFF80DEEA, 0xFF0E0E10, 0xFF1F4A50, 0xFF80DEEA, 0xFFECECEC, 0xFF9A9AA2, 0xFF8A8A92, 0xFF6E6E78,
+        0xFF0A0A0C, 0xFFED8078, 0xFFE9BF5D, 0xFF5DE98C, 0xFF341A18, 0xFF342C18, 0xFF183134};
 
     private static int[] sColors;
 
@@ -85,19 +96,19 @@ public final class ExtraKeysStyle {
         KEY_HINT_TEXT_COLOR = colors[10];
         CONTROL_COLOR = colors[11];
         DISABLED_TEXT_COLOR = colors[12];
+        SHEET_COLOR = colors[13];
+        ERROR_COLOR = colors[14];
+        WARN_COLOR = colors[15];
+        OK_COLOR = colors[16];
+        ERROR_SOFT_COLOR = colors[17];
+        WARN_SOFT_COLOR = colors[18];
+        INFO_SOFT_COLOR = colors[19];
     }
 
     /**
-     * Take the colors from the wallpaper palette on Android 12+, or the default ones. Views made
-     * before a change keep their old colors until they are restyled.
-     *
-     * @return Whether any color changed.
+     * The first 13 colors for this wallpaper in the order of {@link #apply}, from which the rest follow, or
+     * all the default ones before Android 12.
      */
-    public static boolean loadColors(Context context) {
-        return setColors(wallpaperOrDefaultColors(context));
-    }
-
-    /** The colors for this wallpaper in the order of {@link #apply}, or the default ones before Android 12. */
     public static int[] wallpaperOrDefaultColors(Context context) {
         int[] colors = Build.VERSION.SDK_INT >= 31 ? wallpaperColors(context) : null;
         return colors != null ? colors : defaultColors();

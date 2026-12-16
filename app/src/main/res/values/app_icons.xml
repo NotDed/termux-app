@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Before adaptive icons (Android 8) there is only the black one -->
+    <item name="ic_app_black" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_ocean" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_forest" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_rose" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_amber" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_violet" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_ember" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_lime" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_jade" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_cyan" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_indigo" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_magenta" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_orchid" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="ic_app_mono" type="mipmap">@mipmap/ic_launcher</item>
+</resources>

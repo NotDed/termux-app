@@ -260,7 +260,7 @@ public final class SettingsTransfer {
             return;
         }
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_settings_passphrase));
-        panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_settings_passphrase_new), null, null);
+        panel.addText(activity.getString(R.string.msg_settings_passphrase_new));
         EditText first = panel.addInput(activity.getString(R.string.hint_settings_passphrase), null, true, null);
         EditText second = panel.addInput(activity.getString(R.string.hint_settings_passphrase_again), null, true, null);
         panel.addButtons(
@@ -456,7 +456,7 @@ public final class SettingsTransfer {
     private static void askUnlock(TermuxActivity activity, byte[] file, @Nullable String error) {
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_settings_passphrase));
         if (error != null) panel.addMessage(TabBarPopup.Kind.ERROR, error, null, null);
-        else panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_settings_passphrase_enter), null, null);
+        else panel.addText(activity.getString(R.string.msg_settings_passphrase_enter));
         EditText input = panel.addInput(activity.getString(R.string.hint_settings_passphrase), null, true, null);
         Runnable unlock = () -> {
             char[] passphrase = input.getText().toString().toCharArray();
@@ -629,7 +629,7 @@ public final class SettingsTransfer {
 
     private static TabBarPopup progress(TermuxActivity activity, int text) {
         TabBarPopup panel = new TabBarPopup(activity, null);
-        panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(text), null, null);
+        panel.addProgress(activity.getString(text));
         panel.showModal(false, null);
         return panel;
     }

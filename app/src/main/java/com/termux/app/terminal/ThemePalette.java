@@ -20,6 +20,46 @@ final class ThemePalette {
 
     /** The interface colors, in the order of {@code ExtraKeysStyle.apply}. */
     static int[] ui(int accent, int background) {
+        return complete(base(accent, background));
+    }
+
+    /**
+     * Add the colors that follow from the others: panels, which stand between the background and the
+     * keys, and what means error, warning and fine, as strong as the theme is.
+     *
+     * @param base The first 13 colors of {@code ExtraKeysStyle.apply}.
+     */
+    static int[] complete(int[] base) {
+        int[] colors = java.util.Arrays.copyOf(base, 20);
+        int key = base[1];
+        int sheet = mix(base[0], key, 0.45f);
+        float strength = 0.55f + 0.3f * toHsl(base[5])[1];
+        colors[13] = sheet;
+        float softLightness = Math.min(0.2f, toHsl(key)[2] + 0.055f);
+        float[] hues = {4, 42, 140};
+        for (int i = 0; i < hues.length; i++) {
+            int status = readable(fromHsl(hues[i], strength, i == 0 ? 0.7f : 0.64f), key, TEXT_CONTRAST);
+            // The soft version goes behind it. From its own hue: mixed into the panel, amber on blue turns olive
+            int soft = fromHsl(hues[i], 0.36f, softLightness);
+            status = readable(status, soft, TEXT_CONTRAST);
+            colors[14 + i] = status;
+            if (i < 2) colors[17 + i] = soft;
+        }
+        colors[19] = fromHsl(toHsl(base[5])[0], 0.5f * toHsl(base[5])[1], softLightness);
+        return colors;
+    }
+
+    /** {@code amount} of {@code over} on {@code under}, as a solid color. */
+    static int mix(int under, int over, float amount) {
+        int result = 0xFF000000;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int a = (under >> shift) & 0xFF, b = (over >> shift) & 0xFF;
+            result |= Math.round(a + (b - a) * amount) << shift;
+        }
+        return result;
+    }
+
+    private static int[] base(int accent, int background) {
         float[] hsl = toHsl(accent);
         float hue = hsl[0], strength = hsl[1];
         int panel, key, pressed;

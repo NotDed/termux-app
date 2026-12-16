@@ -51,23 +51,291 @@
             android:name=".app.TermuxActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|uiMode|keyboard|keyboardHidden|navigation"
             android:label="@string/application_name"
+            android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true">
+        </activity>
+
+        <!-- The entries in the launcher, one for each icon color and only one enabled at a time, see AppIcon -->
+        <activity-alias
+            android:name=".icon.Black"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_black"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_black"
+            android:targetActivity=".app.TermuxActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Ocean"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_ocean"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_ocean"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Forest"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_forest"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_forest"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Rose"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_rose"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_rose"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Amber"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_amber"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_amber"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Violet"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_violet"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_violet"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Ember"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_ember"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_ember"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Lime"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_lime"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_lime"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Jade"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_jade"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_jade"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Cyan"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_cyan"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_cyan"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Indigo"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_indigo"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_indigo"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Magenta"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_magenta"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_magenta"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Orchid"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_orchid"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_orchid"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Mono"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_mono"
+            android:label="@string/application_name"
+            android:roundIcon="@mipmap/ic_app_mono"
+            android:targetActivity=".app.TermuxActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
 
         <activity-alias
             android:name=".HomeActivity"

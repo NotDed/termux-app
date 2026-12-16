@@ -204,7 +204,7 @@ public class ForwardsController {
             mButton.setBackground(ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.ACCENT_COLOR, 0));
         } else {
             mButton.setText("⇄");
-            mButton.setTextColor(mPendingFailures.isEmpty() ? ExtraKeysStyle.KEY_TEXT_COLOR : TabBarPopup.DOT_RED);
+            mButton.setTextColor(mPendingFailures.isEmpty() ? ExtraKeysStyle.KEY_TEXT_COLOR : ExtraKeysStyle.ERROR_COLOR);
             mButton.setBackground(ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0));
         }
     }
@@ -217,8 +217,8 @@ public class ForwardsController {
 
     private static int dotColor(State state) {
         switch (state) {
-            case ON: return TabBarPopup.DOT_GREEN;
-            case STARTING: return TabBarPopup.DOT_AMBER;
+            case ON: return ExtraKeysStyle.OK_COLOR;
+            case STARTING: return ExtraKeysStyle.WARN_COLOR;
             default: return ExtraKeysStyle.DISABLED_TEXT_COLOR;
         }
     }
@@ -243,9 +243,8 @@ public class ForwardsController {
         mPopup.setOnDismiss(() -> { if (mPopup == popup) mPopup = null; });
 
         if (forwards.isEmpty()) {
-            boolean exists = new File(PATH).isFile();
-            mPopup.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_forwards_empty),
-                mActivity.getString(exists ? R.string.action_edit_file : R.string.action_create_file, DISPLAY_PATH), edit);
+            mPopup.addEmpty(R.drawable.ic_tb_forwards, mActivity.getString(R.string.title_forwards_empty), mActivity.getString(R.string.msg_forwards_empty),
+                mActivity.getString(R.string.action_create_list), edit);
         } else {
             for (Forward f : forwards) {
                 TabBarPopup.Row row = mPopup.addSwitchRow(f.name, describe(f), true, false, checked -> toggle(f));
@@ -253,8 +252,8 @@ public class ForwardsController {
                 String failure = mPendingFailures.get(f.name);
                 if (failure != null) {
                     mFailed.add(f.name);
-                    row.setDotColor(TabBarPopup.DOT_RED);
-                    row.setSubtitle(failure, TabBarPopup.DOT_RED);
+                    row.setDotColor(ExtraKeysStyle.ERROR_COLOR);
+                    row.setSubtitle(failure, ExtraKeysStyle.ERROR_COLOR);
                     addAskClaude(f, failure);
                 }
             }
@@ -279,7 +278,7 @@ public class ForwardsController {
                 mFailed.remove(forward.name);
                 mPendingFailures.remove(forward.name);
                 if (row != null) {
-                    row.setDotColor(TabBarPopup.DOT_AMBER);
+                    row.setDotColor(ExtraKeysStyle.WARN_COLOR);
                     row.setSubtitle(describe(forward) + " · starting…");
                 }
             });
@@ -290,8 +289,8 @@ public class ForwardsController {
                     if (mPopup != null && mPopup.isShowing() && row != null) {
                         mFailed.add(forward.name);
                         row.setChecked(false);
-                        row.setDotColor(TabBarPopup.DOT_RED);
-                        row.setSubtitle(message, TabBarPopup.DOT_RED);
+                        row.setDotColor(ExtraKeysStyle.ERROR_COLOR);
+                        row.setSubtitle(message, ExtraKeysStyle.ERROR_COLOR);
                         addAskClaude(forward, message);
                         mPopup.relayout();
                     } else {

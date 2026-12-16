@@ -38,7 +38,6 @@ public class VpnToggleController {
     private static final int PROXY_PORT = 1080;
     private static final int POLL_INTERVAL_MS = 3000;
     private static final int COMMAND_TIMEOUT_S = 90;
-    private static final int CONNECTING_COLOR = 0xFFFFC107;
 
     private final TermuxActivity mActivity;
     private final TextView mButton;
@@ -127,15 +126,8 @@ public class VpnToggleController {
         if (mState == State.OFF) {
             askPasswordAndConnect();
         } else {
-            TabBarPopup popup = new TabBarPopup(mActivity, mActivity.getString(R.string.msg_vpn_off_confirm));
-            popup.addMessage(TabBarPopup.Kind.INFO, getStatusText(), null, null);
-            popup.addButtons(
-                new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, popup::cancel),
-                new TabBarPopup.Button(mActivity.getString(R.string.action_vpn_disconnect), TabBarPopup.Button.DANGER, () -> {
-                    popup.dismiss();
-                    runScript("off", null);
-                }));
-            popup.show(anchor());
+            TabBarPopup.question(mActivity, mActivity.getString(R.string.title_vpn_off), mActivity.getString(R.string.msg_vpn_off_confirm),
+                mActivity.getString(R.string.action_vpn_disconnect), false, () -> runScript("off", null)).show(anchor());
         }
     }
 
@@ -314,8 +306,8 @@ public class VpnToggleController {
                 break;
             case CONNECTING:
                 mButton.setText("vpn");
-                mButton.setTextColor(CONNECTING_COLOR);
-                mButton.setBackground(ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, CONNECTING_COLOR));
+                mButton.setTextColor(ExtraKeysStyle.WARN_COLOR);
+                mButton.setBackground(ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, ExtraKeysStyle.WARN_COLOR));
                 break;
             default:
                 mButton.setText("vpn");

@@ -1,7 +1,6 @@
 package com.termux.app.terminal;
 
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -219,12 +218,30 @@ public class TermuxSessionsTabBarController {
         return ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0);
     }
 
+    /** The text field on the extra keys' second page. */
+    public static void styleTextInput(EditText input) {
+        input.setBackground(ExtraKeysStyle.keyBackground(input.getContext(), ExtraKeysStyle.KEY_COLOR, 0));
+        input.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
+        input.setHighlightColor(ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x66));
+        int side = Math.round(ExtraKeysStyle.dp(input.getContext(), 16));
+        input.setPadding(side, 0, side, 0);
+    }
+
     /** Draw everything with the current {@link ExtraKeysStyle} colors. */
     public void restyle() {
         mBarRoot.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
         mBottomBar.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
         mDivider.setBackgroundColor(ExtraKeysStyle.BORDER_COLOR);
         mActivity.getTerminalToolbarViewPager().setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
+        EditText textInput = mActivity.findViewById(R.id.terminal_toolbar_text_input);
+        if (textInput != null) styleTextInput(textInput);
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            GradientDrawable thumb = new GradientDrawable();
+            thumb.setColor(ExtraKeysStyle.withAlpha(ExtraKeysStyle.KEY_HINT_TEXT_COLOR, 0x80));
+            thumb.setCornerRadius(ExtraKeysStyle.dp(mActivity, 2));
+            thumb.setSize(Math.round(ExtraKeysStyle.dp(mActivity, 4)), 0);
+            mActivity.getTerminalView().setVerticalScrollbarThumbDrawable(thumb);
+        }
         styleKey(mSshButton, keycap());
         styleKey(mPasteImageButton, keycap());
         styleKey(mNewSessionButton, keycap());
@@ -306,16 +323,16 @@ public class TermuxSessionsTabBarController {
     private void updateToolsKey() {
         VpnToggleController.State vpnState = mVpnToggleController.getState();
         styleToggleKey(mVpnButton, vpnState == VpnToggleController.State.ON,
-            vpnState == VpnToggleController.State.CONNECTING ? TabBarPopup.DOT_AMBER : 0);
+            vpnState == VpnToggleController.State.CONNECTING ? ExtraKeysStyle.WARN_COLOR : 0);
         styleToggleKey(mForwardsButton, mForwardsController.getActiveCount() > 0,
-            mForwardsController.hasPendingFailure() ? TabBarPopup.DOT_RED : 0);
+            mForwardsController.hasPendingFailure() ? ExtraKeysStyle.ERROR_COLOR : 0);
 
         boolean vpn = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.VPN) && mVpnButton.getVisibility() != View.VISIBLE;
         boolean forwards = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.FORWARDS) && mForwardsButton.getVisibility() != View.VISIBLE;
 
         int dotColor = 0;
-        if (forwards && mForwardsController.hasPendingFailure()) dotColor = TabBarPopup.DOT_RED;
-        else if (vpn && vpnState == VpnToggleController.State.CONNECTING) dotColor = TabBarPopup.DOT_AMBER;
+        if (forwards && mForwardsController.hasPendingFailure()) dotColor = ExtraKeysStyle.ERROR_COLOR;
+        else if (vpn && vpnState == VpnToggleController.State.CONNECTING) dotColor = ExtraKeysStyle.WARN_COLOR;
         else if ((vpn && vpnState == VpnToggleController.State.ON) || (forwards && mForwardsController.getActiveCount() > 0))
             dotColor = ExtraKeysStyle.ACCENT_COLOR;
 
@@ -438,7 +455,7 @@ public class TermuxSessionsTabBarController {
                 mActivity.getString(connecting ? R.string.tile_vpn_connecting
                     : state == VpnToggleController.State.ON ? R.string.tile_vpn_on : R.string.tile_off), () -> {
                     sheet.navigate(this::showToolsSheet, () -> mVpnToggleController.toggle());
-                }).toggle().on(state == VpnToggleController.State.ON).dot(connecting ? TabBarPopup.DOT_AMBER : 0));
+                }).toggle().on(state == VpnToggleController.State.ON).dot(connecting ? ExtraKeysStyle.WARN_COLOR : 0));
         }
 
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.FORWARDS)) {
@@ -449,7 +466,7 @@ public class TermuxSessionsTabBarController {
                     : active > 0 ? mActivity.getResources().getQuantityString(R.plurals.msg_tools_forwards_active, active, active)
                     : mActivity.getString(R.string.tile_off), () -> {
                     sheet.navigate(this::showToolsSheet, () -> mForwardsController.open());
-                }).on(active > 0).dot(failed ? TabBarPopup.DOT_RED : 0));
+                }).on(active > 0).dot(failed ? ExtraKeysStyle.ERROR_COLOR : 0));
         }
 
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.SNIPPETS)) {
@@ -571,7 +588,7 @@ public class TermuxSessionsTabBarController {
                 tab.setPaintFlags(tab.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
 
             int textColor = isCurrent ? ExtraKeysStyle.ON_SOFT_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_HINT_TEXT_COLOR;
-            if (!running && session.getExitStatus() != 0) textColor = Color.RED;
+            if (!running && session.getExitStatus() != 0) textColor = ExtraKeysStyle.ERROR_COLOR;
             tab.setTextColor(textColor);
 
             tab.setOnClickListener(v -> {
@@ -617,7 +634,7 @@ public class TermuxSessionsTabBarController {
             isCurrent ? ExtraKeysStyle.SOFT_ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, 0);
         if (changed) key = TabBarPopup.fade(ExtraKeysStyle.keyBackground(mActivity,
             isCurrent ? ExtraKeysStyle.KEY_COLOR : ExtraKeysStyle.SOFT_ACCENT_COLOR, 0), key);
-        return attention ? withDot(key, TabBarPopup.DOT_RED, 7) : key;
+        return attention ? withDot(key, ExtraKeysStyle.ERROR_COLOR, 7) : key;
     }
 
     /**
@@ -710,7 +727,11 @@ public class TermuxSessionsTabBarController {
         });
 
         if (hosts.isEmpty()) {
-            popup.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_no_ssh_hosts), null, null);
+            popup.addEmpty(R.drawable.ic_tb_ssh, mActivity.getString(R.string.title_no_ssh_hosts), mActivity.getString(R.string.msg_no_ssh_hosts),
+                mActivity.getString(R.string.action_add_hosts), () -> {
+                    popup.dismiss();
+                    openEditor("ssh config", TermuxConstants.TERMUX_HOME_DIR_PATH + "/.ssh/config");
+                });
             popup.show(anchor);
             return;
         }
@@ -727,7 +748,7 @@ public class TermuxSessionsTabBarController {
                     mHandler.post(() -> {
                         row.setDotColor(getReachabilityColor(reachability));
                         if (reachability == SshConfigHosts.Reachability.NEEDS_VPN)
-                            row.setSubtitle(host.describe() + " · " + mActivity.getString(R.string.msg_ssh_needs_vpn_short), TabBarPopup.DOT_AMBER);
+                            row.setSubtitle(host.describe() + " · " + mActivity.getString(R.string.msg_ssh_needs_vpn_short), ExtraKeysStyle.WARN_COLOR);
                     });
                 });
             }
@@ -738,9 +759,9 @@ public class TermuxSessionsTabBarController {
 
     private static int getReachabilityColor(SshConfigHosts.Reachability reachability) {
         switch (reachability) {
-            case REACHABLE: return TabBarPopup.DOT_GREEN;
-            case UNREACHABLE: return TabBarPopup.DOT_RED;
-            case NEEDS_VPN: return TabBarPopup.DOT_AMBER;
+            case REACHABLE: return ExtraKeysStyle.OK_COLOR;
+            case UNREACHABLE: return ExtraKeysStyle.ERROR_COLOR;
+            case NEEDS_VPN: return ExtraKeysStyle.WARN_COLOR;
             default: return ExtraKeysStyle.DISABLED_TEXT_COLOR;
         }
     }
@@ -765,8 +786,8 @@ public class TermuxSessionsTabBarController {
 
     /** Ask whether to connect the VPN before opening a host that goes through it. */
     private void askForVpn(String host, Runnable open) {
-        TabBarPopup panel = new TabBarPopup(mActivity, host);
-        panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_ssh_needs_vpn, host), null, null);
+        TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.title_ssh_needs_vpn));
+        panel.addText(mActivity.getString(R.string.msg_ssh_needs_vpn, host));
         panel.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_open_anyway), TabBarPopup.Button.TEXT, () -> {
                 panel.dismiss();
@@ -789,8 +810,8 @@ public class TermuxSessionsTabBarController {
         popup.addHeaderAction(R.drawable.ic_tb_edit, mActivity.getString(R.string.action_edit_file, Snippets.DISPLAY_PATH), edit);
 
         if (snippets.isEmpty()) {
-            popup.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_snippets_empty),
-                mActivity.getString(Snippets.exists() ? R.string.action_edit_file : R.string.action_create_file, Snippets.DISPLAY_PATH), edit);
+            popup.addEmpty(R.drawable.ic_tb_snippets, mActivity.getString(R.string.title_snippets_empty), mActivity.getString(R.string.msg_snippets_empty),
+                mActivity.getString(R.string.action_create_list), edit);
         } else {
             for (Snippets.Snippet snippet : snippets) {
                 popup.addRow(snippet.label, snippet.label.equals(snippet.command) ? null : snippet.command, false,
@@ -867,15 +888,19 @@ public class TermuxSessionsTabBarController {
 
     /** Ask before closing a tab that is still running something. */
     private void confirmClose(TerminalSession session) {
-        TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.action_close_session));
-        panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_close_session_confirm), null, null);
-        panel.addButtons(
-            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
-            new TabBarPopup.Button(mActivity.getString(R.string.action_close_session), TabBarPopup.Button.DANGER, () -> {
-                panel.dismiss();
-                closeSession(session);
-            }));
-        panel.show(mToolsButton);
+        String name = tabName(session);
+        TabBarPopup.question(mActivity, name == null ? mActivity.getString(R.string.title_close_this_tab) : mActivity.getString(R.string.title_close_tab, name),
+            mActivity.getString(R.string.msg_close_session_confirm), mActivity.getString(R.string.action_close_session), true,
+            () -> closeSession(session)).show(mToolsButton);
+    }
+
+    /** What the user knows a tab by, like its host with its emoji, or null if it has no name. */
+    private String tabName(TerminalSession session) {
+        SessionMeta meta = SessionMeta.get(session);
+        String name = SessionMeta.isRenamed(session) || meta == null ? session.mSessionName : meta.host;
+        if (TextUtils.isEmpty(name)) return null;
+        String emoji = getTabEmoji(session);
+        return emoji != null ? emoji + " " + name : name;
     }
 
     private int indexOf(TerminalSession session) {

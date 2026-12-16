@@ -46,9 +46,6 @@ import com.termux.shared.view.KeyboardUtils;
  */
 final class TabBarPopup {
 
-    static final int DOT_GREEN = 0xFF66BB6A;
-    static final int DOT_RED = 0xFFEF5350;
-    static final int DOT_AMBER = 0xFFFFC107;
 
 
     enum Kind { INFO, WARN, ERROR }
@@ -187,6 +184,10 @@ final class TabBarPopup {
     private android.widget.FrameLayout mFrame;
     /** Behind the sheet of a dialog. */
     private final ColorDrawable mDimmer = new ColorDrawable(0xFF000000);
+    private static final float DIM = 0.45f;
+    /** Another full screen is open over the terminal, so panels have to dim that one themselves. */
+    static boolean sOverAnotherScreen;
+    private final boolean mDimsItself = sOverAnotherScreen;
     /** Closed for everyone else, while it may still be moving out of the screen. */
     private boolean mClosed;
     /** The keyboard is closing, so the sheet already goes where the screen's bottom will be. */
@@ -202,7 +203,7 @@ final class TabBarPopup {
     /** Whether the panel has a text field, and so needs the keyboard. */
     private boolean mHasInput;
     /** How much a modal panel darkens what is behind it. */
-    private float mDim = 0.6f;
+    private float mDim = DIM;
     private Runnable mOnSheetResize;
 
     TabBarPopup(Context context, @Nullable String title) {
@@ -211,16 +212,15 @@ final class TabBarPopup {
         mRoot = new Root(context);
         mRoot.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable background = new GradientDrawable();
-        background.setColor(ExtraKeysStyle.PANEL_COLOR);
+        background.setColor(ExtraKeysStyle.SHEET_COLOR);
         float radius = dp(28);
         background.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
-        background.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.BORDER_COLOR);
         mRoot.setBackground(background);
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), 0, dp(10), dp(4));
+        header.setPadding(dp(24), 0, dp(12), dp(8));
         mBackButton = icon(R.drawable.ic_tb_back, ExtraKeysStyle.KEY_TEXT_COLOR);
         mBackButton.setScaleType(ImageView.ScaleType.CENTER);
         mBackButton.setContentDescription(context.getString(R.string.action_back));
@@ -228,14 +228,14 @@ final class TabBarPopup {
         mBackButton.setOnClickListener(v -> cancel());
         mBackButton.setVisibility(View.GONE);
         LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(dp(40), dp(40));
-        backParams.leftMargin = -dp(12);
+        backParams.leftMargin = -dp(10);
         backParams.rightMargin = dp(6);
         header.addView(mBackButton, backParams);
         mTitleView = new TextView(context);
         mTitleView.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
-        mTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        mTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         mTitleView.setTypeface(MEDIUM);
-        mTitleView.setSingleLine(true);
+        mTitleView.setMaxLines(2);
         mTitleView.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(mTitleView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         mHeaderActions = new LinearLayout(context);
@@ -247,7 +247,7 @@ final class TabBarPopup {
 
         mList = new LinearLayout(context);
         mList.setOrientation(LinearLayout.VERTICAL);
-        mList.setPadding(dp(12), dp(2), dp(12), dp(12));
+        mList.setPadding(dp(16), 0, dp(16), dp(16));
         mScroll = new ScrollView(context);
         mScroll.setVerticalScrollBarEnabled(false);
         mScroll.addView(mList);
@@ -381,12 +381,12 @@ final class TabBarPopup {
         texts.setOrientation(LinearLayout.VERTICAL);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView labelView = text(label, 14, ExtraKeysStyle.KEY_TEXT_COLOR);
+        TextView labelView = text(label, 15, ExtraKeysStyle.KEY_TEXT_COLOR);
         labelView.setSingleLine(true);
         labelView.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(labelView);
 
-        TextView sub = text("", 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+        TextView sub = text("", 13, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
         sub.setMaxLines(3);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         sub.setPadding(0, dp(1), 0, 0);
@@ -412,7 +412,7 @@ final class TabBarPopup {
     }
 
     private TextView chip(String text, @Nullable Runnable onClick) {
-        TextView chip = text(text, 12, ExtraKeysStyle.ACCENT_COLOR);
+        TextView chip = text(text, 13, ExtraKeysStyle.ACCENT_COLOR);
         chip.setGravity(Gravity.CENTER);
         chip.setMinWidth(dp(44));
         chip.setPadding(dp(12), dp(7), dp(12), dp(7));
@@ -433,6 +433,11 @@ final class TabBarPopup {
                @Nullable Runnable onClick, @Nullable Runnable onLongClick, @Nullable Runnable onChipClick) {
         View trailing = chip != null ? chip(chip, onChipClick) : null;
         return buildRow(0, label, subtitle, withDot, trailing, null, onClick, onLongClick);
+    }
+
+    /** Add a row that does something right away. */
+    Row addRow(int icon, String label, Runnable onClick) {
+        return buildRow(icon, label, null, false, null, null, onClick, null);
     }
 
     /** Add a row that opens something, with a chevron at the end. */
@@ -480,57 +485,103 @@ final class TabBarPopup {
         header.setTypeface(MEDIUM);
         header.setSingleLine(true);
         header.setEllipsize(TextUtils.TruncateAt.END);
-        header.setPadding(dp(8), dp(14), dp(8), dp(2));
+        header.setPadding(dp(8), dp(16), dp(8), dp(4));
         mList.addView(header);
     }
 
-    /** Add a message that wraps, with an optional action chip, like an error and how to fix it. */
+    /** Add something to know, like an error and how to fix it, with an optional action. */
     void addMessage(Kind kind, String message, @Nullable String action, @Nullable Runnable onAction) {
-        endGroup();
-        int color = kind == Kind.ERROR ? DOT_RED : kind == Kind.WARN ? DOT_AMBER : ExtraKeysStyle.ACCENT_COLOR;
-        String icon = kind == Kind.ERROR ? "✕" : kind == Kind.WARN ? "!" : "i";
+        ImageView icon = kind == Kind.ERROR ? icon(R.drawable.ic_tb_error, ExtraKeysStyle.ERROR_COLOR)
+            : kind == Kind.WARN ? icon(R.drawable.ic_tb_warning, ExtraKeysStyle.WARN_COLOR) : icon(R.drawable.ic_tb_info, ExtraKeysStyle.ACCENT_COLOR);
+        addBox(icon, kind == Kind.ERROR ? ExtraKeysStyle.ERROR_SOFT_COLOR : kind == Kind.WARN ? ExtraKeysStyle.WARN_SOFT_COLOR
+            : ExtraKeysStyle.INFO_SOFT_COLOR, message, action, onAction);
+    }
 
+    /** Add what is being waited for, with a spinning ring. */
+    void addProgress(String message) {
+        android.widget.ProgressBar ring = new android.widget.ProgressBar(mContext);
+        ring.setIndeterminateTintList(ColorStateList.valueOf(ExtraKeysStyle.ACCENT_COLOR));
+        addBox(ring, ExtraKeysStyle.KEY_COLOR, message, null, null);
+    }
+
+    private void addBox(View icon, int color, String message, @Nullable String action, @Nullable Runnable onAction) {
+        endGroup();
         LinearLayout box = new LinearLayout(mContext);
         box.setOrientation(LinearLayout.HORIZONTAL);
-        box.setPadding(dp(12), dp(10), dp(12), dp(10));
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor((color & 0x00FFFFFF) | 0x1F000000);
-        shape.setCornerRadius(dp(16));
-        box.setBackground(shape);
-
-        TextView iconView = text(icon, 12, ExtraKeysStyle.ON_ACCENT_TEXT_COLOR);
-        iconView.setTypeface(null, Typeface.BOLD);
-        iconView.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(color);
-        iconView.setBackground(circle);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(18), dp(18));
-        iconParams.rightMargin = dp(10);
-        iconParams.topMargin = dp(1);
-        box.addView(iconView, iconParams);
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+        box.setBackground(shape(color, dp(16)));
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+        iconParams.rightMargin = dp(12);
+        box.addView(icon, iconParams);
 
         LinearLayout texts = new LinearLayout(mContext);
         texts.setOrientation(LinearLayout.VERTICAL);
-        box.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams textsParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        textsParams.gravity = Gravity.CENTER_VERTICAL;
+        box.addView(texts, textsParams);
         TextView messageView = text(message, 13, ExtraKeysStyle.KEY_TEXT_COLOR);
+        messageView.setLineSpacing(0, 1.15f);
         texts.addView(messageView);
         if (action != null) {
-            TextView chip = chip(action, onAction);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            params.topMargin = dp(8);
-            texts.addView(chip, params);
+            params.topMargin = dp(12);
+            texts.addView(chip(action, onAction), params);
         }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(6);
+        params.topMargin = dp(8);
         mList.addView(box, params);
+    }
+
+    /** Add a sentence below the title, like what a question is about. */
+    void addText(String text) {
+        endGroup();
+        TextView view = text(text, 15, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+        view.setLineSpacing(0, 1.15f);
+        view.setPadding(dp(8), 0, dp(8), dp(8));
+        mList.addView(view);
+    }
+
+    /** Fill a panel that has nothing to show yet: what will be here, and how to start. */
+    void addEmpty(int icon, String title, String text, @Nullable String action, @Nullable Runnable onAction) {
+        endGroup();
+        LinearLayout box = new LinearLayout(mContext);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(16), dp(24), dp(8));
+        box.addView(icon(icon, ExtraKeysStyle.DISABLED_TEXT_COLOR), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView titleView = text(title, 15, ExtraKeysStyle.KEY_TEXT_COLOR);
+        titleView.setTypeface(MEDIUM);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setPadding(0, dp(12), 0, dp(4));
+        box.addView(titleView);
+        TextView textView = text(text, 13, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+        textView.setGravity(Gravity.CENTER);
+        box.addView(textView);
+        mList.addView(box);
+        if (action != null) addButtons(new Button(action, Button.PRIMARY, onAction));
+    }
+
+    /**
+     * A panel that asks something. The title is the question.
+     *
+     * @param danger Whether {@code action} can't be undone.
+     */
+    static TabBarPopup question(Context context, String title, String text, String action, boolean danger, Runnable onAction) {
+        TabBarPopup panel = new TabBarPopup(context, title);
+        panel.addText(text);
+        panel.addButtons(new Button(context.getString(R.string.action_cancel), Button.TEXT, panel::cancel),
+            new Button(action, danger ? Button.DANGER : Button.PRIMARY, () -> {
+                panel.dismiss();
+                onAction.run();
+            }));
+        return panel;
     }
 
     /** Add a block of monospace text, like the last lines of a command's output. */
     void addOutput(String output) {
         endGroup();
-        TextView view = text(output, 11, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+        TextView view = text(output, 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
         view.setTypeface(Typeface.MONOSPACE);
         view.setTextIsSelectable(true);
         view.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -559,7 +610,7 @@ final class TabBarPopup {
         labelView.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(labelView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         if (!TextUtils.isEmpty(subtitle)) {
-            TextView sub = text(subtitle, 11, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+            TextView sub = text(subtitle, 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
             sub.setSingleLine(true);
             sub.setPadding(dp(8), 0, dp(8), 0);
             top.addView(sub);
@@ -643,13 +694,13 @@ final class TabBarPopup {
 
         LinearLayout texts = new LinearLayout(mContext);
         texts.setOrientation(LinearLayout.VERTICAL);
-        TextView label = text(tile.label, 14, textColor);
+        TextView label = text(tile.label, 15, textColor);
         label.setTypeface(MEDIUM);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(label);
         if (!TextUtils.isEmpty(tile.status)) {
-            TextView status = text(tile.status, 12, tile.mOn ? textColor : ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+            TextView status = text(tile.status, 13, tile.mOn ? textColor : ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
             status.setSingleLine(true);
             status.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(status);
@@ -789,12 +840,11 @@ final class TabBarPopup {
         return bar;
     }
 
-    /** Add small centered text at the end, like when the numbers were updated. */
+    /** Add a small note below what it is about, like when the numbers were updated. */
     void addFooter(String text) {
         endGroup();
-        TextView footer = text(text, 11, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(dp(6), dp(10), dp(6), dp(2));
+        TextView footer = text(text, 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+        footer.setPadding(dp(8), dp(12), dp(8), dp(4));
         mList.addView(footer, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
@@ -841,7 +891,7 @@ final class TabBarPopup {
         box.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         if (password) {
-            TextView eye = text("show", 12, ExtraKeysStyle.ACCENT_COLOR);
+            TextView eye = text("show", 13, ExtraKeysStyle.ACCENT_COLOR);
             eye.setGravity(Gravity.CENTER);
             eye.setPadding(dp(10), dp(8), dp(12), dp(8));
             eye.setOnClickListener(v -> {
@@ -873,45 +923,31 @@ final class TabBarPopup {
         return input;
     }
 
-    /** Add a row of buttons, aligned to the end. Buttons dismiss the popup unless their action is null. */
+    /** Add a row of equally wide buttons. Buttons dismiss the popup unless their action is null. */
     void addButtons(Button... buttons) {
         endGroup();
         LinearLayout bar = new LinearLayout(mContext);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, dp(10), 0, 0);
-
+        bar.setPadding(0, dp(16), 0, 0);
         for (Button button : buttons) {
-            TextView view = text(button.label, 14, ExtraKeysStyle.KEY_TEXT_COLOR);
-            view.setTypeface(null, Typeface.BOLD);
+            boolean primary = button.style == Button.PRIMARY, danger = button.style == Button.DANGER;
+            int textColor = primary ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : danger ? ExtraKeysStyle.ERROR_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR;
+            int fill = primary ? ExtraKeysStyle.ACCENT_COLOR : danger ? ExtraKeysStyle.ERROR_SOFT_COLOR : ExtraKeysStyle.KEY_PRESSED_COLOR;
+            TextView view = text(button.label, 15, textColor);
+            view.setTypeface(MEDIUM);
             view.setGravity(Gravity.CENTER);
-            view.setMinHeight(dp(40));
-            view.setMinWidth(dp(64));
-            view.setPadding(dp(18), 0, dp(18), 0);
-            int fill;
-            switch (button.style) {
-                case Button.PRIMARY:
-                    fill = ExtraKeysStyle.ACCENT_COLOR;
-                    view.setTextColor(ExtraKeysStyle.ON_ACCENT_TEXT_COLOR);
-                    break;
-                case Button.DANGER:
-                    fill = DOT_RED;
-                    view.setTextColor(0xFF1A0606);
-                    break;
-                default:
-                    fill = 0;
-                    view.setTextColor(ExtraKeysStyle.ACCENT_COLOR);
-                    break;
-            }
-            view.setBackground(pressable(shape(fill, dp(20)), dp(20), view.getCurrentTextColor()));
+            view.setSingleLine(true);
+            view.setEllipsize(TextUtils.TruncateAt.END);
+            view.setPadding(dp(12), 0, dp(12), 0);
+            if (Build.VERSION.SDK_INT >= 26) view.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, TypedValue.COMPLEX_UNIT_SP);
+            view.setBackground(pressable(shape(fill, dp(24)), dp(24), textColor));
             view.setOnClickListener(v -> {
                 if (button.action != null) button.action.run();
             });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            params.leftMargin = dp(6);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            if (bar.getChildCount() > 0) params.leftMargin = dp(8);
             bar.addView(view, params);
         }
-
         mList.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
@@ -960,12 +996,12 @@ final class TabBarPopup {
     }
 
     private int sheetWidth() {
-        View area = sheetArea();
-        int width = area != null && area.getWidth() > 0 ? area.getWidth() : screenWidth();
+        int width = mContext instanceof android.app.Activity ? ((android.app.Activity) mContext).getWindow().getDecorView().getWidth() : 0;
+        if (width <= 0) width = screenWidth();
         return Math.min(width, dp(SHEET_MAX_WIDTH_DP));
     }
 
-    /** {width, height, distance from the window's bottom}. */
+    /** {width, height}. The sheet goes to the window's bottom, with its content above the navigation bar. */
     private int[] sheetBounds() {
         int bottom = mRootView.getHeight();
         if (mSheetArea != null) {
@@ -982,7 +1018,9 @@ final class TabBarPopup {
         int top = insets == null ? 0 : insets.getSystemWindowInsetTop();
         int maxHeight = Math.max(dp(160), Math.min(Math.round(mRootView.getHeight() * 0.75f), bottom - top - dp(8)));
         int width = sheetWidth();
-        return new int[]{width, measureHeight(width, maxHeight), mRootView.getHeight() - bottom};
+        int bar = mRootView.getHeight() - bottom;
+        mRoot.setPadding(0, 0, 0, bar);
+        return new int[]{width, measureHeight(width, maxHeight + bar)};
     }
 
     /**
@@ -1019,7 +1057,7 @@ final class TabBarPopup {
         mWindow.setOnDismissListener(this::onDismissed);
         sShowing.add(this);
         try {
-            mWindow.showAtLocation(anchor, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, bounds[2]);
+            mWindow.showAtLocation(anchor, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0);
         } catch (Exception ignored) {
             // Activity going away
             sShowing.remove(this);
@@ -1236,9 +1274,8 @@ final class TabBarPopup {
 
     private void enter(int width, int height) {
         int duration = mEnter == Move.UP ? Motion.OPEN_MS : mEnter == Move.FORWARD ? Motion.FORWARD_MS : Motion.BACK_MS;
-        int dim = Math.round(mDim * 255);
         if (mEnter == Move.NONE) {
-            mDimmer.setAlpha(dim);
+            dim(0);
             return;
         }
         if (mEnter == Move.UP) mRoot.setTranslationY(height);
@@ -1248,13 +1285,38 @@ final class TabBarPopup {
             mRoot.setAlpha(0);
         }
         mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(duration).setInterpolator(Motion.STANDARD);
-        fadeDim(0, dim, duration);
+        dim(duration);
     }
 
-    private void fadeDim(int from, int to, long duration) {
-        mDimmer.setAlpha(from);
-        android.animation.ObjectAnimator.ofInt(mDimmer, "alpha", from, to).setDuration(duration).start();
+    /** Darken what is behind the panels as much as the last one showing wants, or not at all without one. */
+    private void dim(long duration) {
+        if (mDimsItself) {
+            android.animation.ObjectAnimator.ofInt(mDimmer, "alpha", mDimmer.getAlpha(), mClosed ? 0 : Math.round(mDim * 255)).setDuration(duration).start();
+            return;
+        }
+        if (!(mContext instanceof android.app.Activity)) return;
+        float target = 0;
+        for (TabBarPopup popup : sShowing) if (!popup.mDimsItself) target = popup.mDim;
+        // One view for all of them, so going from one panel to another doesn't flicker
+        ViewGroup decor = (ViewGroup) ((android.app.Activity) mContext).getWindow().getDecorView();
+        View scrim = decor.findViewWithTag(SCRIM);
+        if (scrim == null) {
+            if (target == 0) return;
+            scrim = new View(mContext);
+            scrim.setTag(SCRIM);
+            scrim.setBackgroundColor(0xFF000000);
+            scrim.setAlpha(0);
+            scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            decor.addView(scrim, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        View view = scrim;
+        boolean gone = target == 0;
+        view.setVisibility(View.VISIBLE);
+        view.animate().alpha(target).setDuration(duration).setInterpolator(Motion.STANDARD)
+            .withEndAction(() -> view.setVisibility(gone ? View.GONE : View.VISIBLE));
     }
+
+    private static final String SCRIM = "tab_bar_scrim";
 
     /** Close now for everyone else, and then move out of the screen. */
     private void close(Move move, long duration) {
@@ -1273,7 +1335,7 @@ final class TabBarPopup {
             MAIN.postDelayed(this::removeWindow, 50);
             return;
         }
-        fadeDim(mDimmer.getAlpha(), 0, duration);
+        dim(duration);
         android.view.ViewPropertyAnimator animator = mRoot.animate().setDuration(duration).withEndAction(this::removeWindow);
         int width = mRoot.getWidth();
         if (move == Move.UP) animator.translationY(mRoot.getHeight()).setInterpolator(Motion.LEAVE);
@@ -1406,37 +1468,34 @@ final class TabBarPopup {
         }
     }
 
+    private int navigationBar() {
+        if (!(mContext instanceof android.app.Activity)) return 0;
+        android.view.WindowInsets insets = ((android.app.Activity) mContext).getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null) return 0;
+        return Build.VERSION.SDK_INT >= 30 ? insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom : insets.getStableInsetBottom();
+    }
+
     /** Make a {@code TabBarSheetDialog} window cover the screen and report the keyboard's size. */
     static void coverScreen(Window window) {
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false);
     }
 
     /** Keep what is inside {@code frame} clear of the system bars and above the keyboard. */
-    static void padForSystem(View frame, int extraTop) {
-        padForSystem(frame, extraTop, () -> false, change -> {});
-    }
-
-    /**
-     * @param ignoreKeyboard Whether to act as if the keyboard was already closed.
-     * @param onBottomMoved Gets how much higher the bottom is now, when it changes.
-     */
-    private static void padForSystem(View frame, int extraTop, java.util.function.BooleanSupplier ignoreKeyboard,
-                                     java.util.function.IntConsumer onBottomMoved) {
+    static void padForSystem(View frame) {
         frame.setOnApplyWindowInsetsListener((v, insets) -> {
             int top, bottom;
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets space = insets.getInsets(android.view.WindowInsets.Type.systemBars()
-                    | (ignoreKeyboard.getAsBoolean() ? 0 : android.view.WindowInsets.Type.ime()));
+                    | android.view.WindowInsets.Type.ime());
                 top = space.top;
                 bottom = space.bottom;
             } else {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
-            int moved = bottom - v.getPaddingBottom();
-            v.setPadding(0, top + extraTop, 0, bottom);
-            if (moved != 0 && v.isLaidOut()) onBottomMoved.accept(moved);
+            v.setPadding(0, top, 0, bottom);
             return insets.consumeSystemWindowInsets();
         });
     }
@@ -1514,6 +1573,7 @@ final class TabBarPopup {
         mSheetArea = sheetArea();
         onShowing();
         addHandle(cancelable);
+        mRoot.setPadding(0, 0, 0, navigationBar());
         int height = measureHeight(sheetWidth(), modalMaxHeight());
         mRoot.mMaxHeight = modalMaxHeight();
 
@@ -1523,11 +1583,27 @@ final class TabBarPopup {
         mFrame.addView(mRoot, sheetParams(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT));
         mDimmer.setAlpha(0);
         mFrame.setBackground(mDimmer);
-        padForSystem(mFrame, dp(8), () -> mKeyboardClosing, moved -> {
-            if (mClosed) return;
-            // Follow the keyboard instead of jumping over it
-            mRoot.setTranslationY(mRoot.getTranslationY() + moved);
-            mRoot.animate().translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD);
+        mFrame.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = insets.getSystemWindowInsetTop(), bar, keyboard;
+            if (Build.VERSION.SDK_INT >= 30) {
+                top = insets.getInsets(android.view.WindowInsets.Type.systemBars()).top;
+                bar = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+            } else {
+                bar = insets.getStableInsetBottom();
+                keyboard = insets.getSystemWindowInsetBottom() > bar ? insets.getSystemWindowInsetBottom() : 0;
+            }
+            if (mKeyboardClosing) keyboard = 0;
+            int moved = keyboard - v.getPaddingBottom();
+            v.setPadding(0, top + dp(8), 0, keyboard);
+            // The sheet itself goes behind the navigation bar, or stands on the keyboard
+            mRoot.setPadding(0, 0, 0, keyboard > 0 ? 0 : bar);
+            if (moved != 0 && v.isLaidOut() && !mClosed) {
+                // Follow the keyboard instead of jumping over it
+                mRoot.setTranslationY(mRoot.getTranslationY() + moved);
+                mRoot.animate().translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD);
+            }
+            return insets.consumeSystemWindowInsets();
         });
         if (cancelable) {
             mFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -1584,9 +1660,9 @@ final class TabBarPopup {
         if (mWindow != null) {
             int[] bounds = sheetBounds();
             // Room for both heights while it changes
-            mWindow.update(0, bounds[2], bounds[0], Math.max(from, bounds[1]));
+            mWindow.update(0, 0, bounds[0], Math.max(from, bounds[1]));
             animateHeight(ViewGroup.LayoutParams.MATCH_PARENT, from, bounds[1], bounds[1],
-                () -> mWindow.update(0, bounds[2], bounds[0], bounds[1]));
+                () -> mWindow.update(0, 0, bounds[0], bounds[1]));
         } else {
             mRoot.mMaxHeight = modalMaxHeight();
             int room = mFrame.getHeight() - mFrame.getPaddingTop() - mFrame.getPaddingBottom();
@@ -1648,12 +1724,15 @@ final class TabBarPopup {
 
     /** Close every popup and panel, e.g. when the activity stops, so none outlives it. */
     static void dismissAll() {
+        TabBarPopup last = null;
         for (TabBarPopup popup : new java.util.ArrayList<>(sShowing)) {
+            last = popup;
             popup.onDismissed();
             popup.removeWindow();
         }
         for (TabBarPopup popup : new java.util.ArrayList<>(sClosing)) popup.removeWindow();
         sShowing.clear();
+        if (last != null) last.dim(0);
         sLastOutsideAnchor = null;
     }
 

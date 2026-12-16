@@ -101,9 +101,10 @@ final class ExtraKeysEditor {
 
     private void open() {
         KeyboardUtils.hideSoftKeyboard(mActivity, mActivity.getWindow().getDecorView());
+        TabBarPopup.sOverAnotherScreen = true;
         mFrame = new FrameLayout(mActivity);
         mFrame.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
-        TabBarPopup.padForSystem(mFrame, 0);
+        TabBarPopup.padForSystem(mFrame);
 
         mDialog = new Dialog(mActivity, R.style.TabBarSheetDialog) {
             @Override
@@ -123,6 +124,7 @@ final class ExtraKeysEditor {
         try {
             mDialog.show();
         } catch (Exception e) {
+            TabBarPopup.sOverAnotherScreen = false;
             return;
         }
         mFrame.setTranslationY(mActivity.getResources().getDisplayMetrics().heightPixels);
@@ -185,13 +187,12 @@ final class ExtraKeysEditor {
 
     private void confirmLeaving() {
         TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.title_extra_keys_unsaved));
-        panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_extra_keys_unsaved), null, null);
+        panel.addText(mActivity.getString(R.string.msg_extra_keys_unsaved));
         panel.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_discard), TabBarPopup.Button.TEXT, () -> {
                 panel.dismiss();
                 close(true);
             }),
-            new TabBarPopup.Button(mActivity.getString(R.string.action_keep_editing), TabBarPopup.Button.TEXT, panel::dismiss),
             new TabBarPopup.Button(mActivity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, () -> {
                 panel.dismiss();
                 save();
@@ -202,6 +203,7 @@ final class ExtraKeysEditor {
     private void close(boolean goBack) {
         if (mClosed) return;
         mClosed = true;
+        TabBarPopup.sOverAnotherScreen = false;
         TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen);
         if (mDialog.getWindow() != null)
             mDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
@@ -701,7 +703,7 @@ final class ExtraKeysEditor {
             View shown = mPages.peek();
             KeyboardUtils.hideSoftKeyboard(mActivity, input[0]);
             page.clearRows();
-            page.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_ai_asking), null, null);
+            page.addProgress(mActivity.getString(R.string.msg_ai_asking));
             ClaudeAssistant.editExtraKeys(mActivity, json, ClaudeAssistant.mask(wanted), answer -> {
                 // Ignored if the user left the page meanwhile
                 if (mClosed || !mDialog.isShowing() || mPages.peek() != shown) return;

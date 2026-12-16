@@ -12,6 +12,7 @@ import com.termux.R;
 import com.termux.app.TermuxActivity;
 import com.termux.shared.notification.NotificationUtils;
 import com.termux.shared.shell.ShellUtils;
+import com.termux.shared.terminal.io.extrakeys.ExtraKeysStyle;
 import com.termux.terminal.TerminalSession;
 
 /**
@@ -107,6 +108,7 @@ public final class AttentionNotifier {
             .setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(bigText))
             .setContentIntent(open)
+            .setColor(ExtraKeysStyle.ACCENT_COLOR)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
