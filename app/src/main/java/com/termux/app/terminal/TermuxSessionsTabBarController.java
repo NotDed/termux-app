@@ -760,18 +760,21 @@ public class TermuxSessionsTabBarController {
             return;
         }
 
-        popup.navigate(() -> showSshHostsPopup(mSshButton), () -> {
-            TabBarPopup panel = new TabBarPopup(mActivity, host.alias);
-            panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_ssh_needs_vpn, host.alias), null, null);
-            panel.addButtons(
-                new TabBarPopup.Button(mActivity.getString(R.string.action_open_anyway), TabBarPopup.Button.TEXT, () -> {
-                    panel.dismiss();
-                    open.run();
-                }),
-                new TabBarPopup.Button(mActivity.getString(R.string.action_connect_vpn), TabBarPopup.Button.PRIMARY, () ->
-                    panel.navigate(() -> showSshHostsPopup(mSshButton), () -> mVpnToggleController.connectThen(open))));
-            panel.show(mToolsButton);
-        });
+        popup.navigate(() -> showSshHostsPopup(mSshButton), () -> askForVpn(host.alias, open));
+    }
+
+    /** Ask whether to connect the VPN before opening a host that goes through it. */
+    private void askForVpn(String host, Runnable open) {
+        TabBarPopup panel = new TabBarPopup(mActivity, host);
+        panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_ssh_needs_vpn, host), null, null);
+        panel.addButtons(
+            new TabBarPopup.Button(mActivity.getString(R.string.action_open_anyway), TabBarPopup.Button.TEXT, () -> {
+                panel.dismiss();
+                open.run();
+            }),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_connect_vpn), TabBarPopup.Button.PRIMARY, () ->
+                panel.navigate(() -> askForVpn(host, open), () -> mVpnToggleController.connectThen(open))));
+        panel.show(mToolsButton);
     }
 
     /** Show the saved commands from ~/.termux/snippets. Tapping types a command, ▶ runs it. */
