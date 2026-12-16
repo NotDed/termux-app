@@ -183,7 +183,18 @@ final class TabBarPopup {
     /** Fills the window, with the sheet at its bottom. In a dialog, the keyboard's height is its padding. */
     private android.widget.FrameLayout mFrame;
     /** Behind the sheet of a dialog. */
-    private final ColorDrawable mDimmer = new ColorDrawable(0xFF000000);
+    private ColorDrawable mDimmer = new ColorDrawable(0xFF000000);
+    /** The panel a dialog window now shows. Panels that lead to each other share it, since a new window takes long to open. */
+    private static final class Host {
+        TabBarPopup owner;
+    }
+
+    private Host mHost;
+    private boolean mCancelable;
+    /** Another panel took over the window, so closing this one only takes it out of there. */
+    private boolean mHandedOver;
+    /** What waits for this panel's first frame, like the one before it moving away. */
+    @Nullable private Runnable mAtFirstFrame;
     private static final float DIM = 0.45f;
     /** Another full screen is open over the terminal, so panels have to dim that one themselves. */
     static boolean sOverAnotherScreen;
@@ -1121,11 +1132,14 @@ final class TabBarPopup {
     private static Move sOpeningMove = Move.UP;
     @Nullable private static Back sOpeningBack;
     @Nullable private static TabBarPopup sOpened;
+    /** The panel that is being left for another one. */
+    @Nullable private static TabBarPopup sFrom;
 
     /** Run {@code open}, and give the panel it shows its way back. Returns that panel, or null if it showed none. */
     @Nullable
-    private static TabBarPopup open(@Nullable Back back, Move move, Runnable open) {
+    private static TabBarPopup open(@Nullable TabBarPopup from, @Nullable Back back, Move move, Runnable open) {
         sOpening = true;
+        sFrom = from;
         sOpeningMove = move;
         sOpeningBack = back;
         sOpened = null;
@@ -1136,6 +1150,7 @@ final class TabBarPopup {
             sOpening = false;
             sOpeningBack = null;
             sOpened = null;
+            sFrom = null;
         }
     }
 
@@ -1147,8 +1162,9 @@ final class TabBarPopup {
     void navigate(Runnable reopen, Runnable open) {
         if (mLeaving) return;
         mLeaving = true;
-        if (open(new Back(reopen, mScroll.getScrollY(), mBack), Move.FORWARD, open) == null) dismiss();
-        else close(Move.FORWARD, Motion.FORWARD_MS);
+        TabBarPopup opened = open(this, new Back(reopen, mScroll.getScrollY(), mBack), Move.FORWARD, open);
+        if (opened == null) dismiss();
+        else close(Move.FORWARD, Motion.FORWARD_MS, opened);
     }
 
     /** Go back to the panel this one was opened from, or close it if it wasn't. */
@@ -1159,16 +1175,14 @@ final class TabBarPopup {
             return;
         }
         mLeaving = true;
-        goBack(mBack);
-        close(Move.BACK, Motion.BACK_MS);
+        close(Move.BACK, Motion.BACK_MS, show(this, mBack, Move.BACK));
     }
 
     /** Show the panel again in its place with {@code reopen}, like in new colors. */
     void replace(Runnable reopen) {
         if (mLeaving) return;
         mLeaving = true;
-        show(new Back(reopen, mScroll.getScrollY(), mBack), Move.NONE);
-        close(Move.NONE, 0);
+        close(Move.NONE, 0, show(this, new Back(reopen, mScroll.getScrollY(), mBack), Move.NONE));
     }
 
     boolean hasBack() {
@@ -1177,12 +1191,14 @@ final class TabBarPopup {
 
     /** Show the panel {@code back} leads to. */
     static void goBack(Back back) {
-        show(back, Move.BACK);
+        show(null, back, Move.BACK);
     }
 
-    private static void show(Back back, Move move) {
-        TabBarPopup opened = open(back.mParent, move, back.mReopen);
+    @Nullable
+    private static TabBarPopup show(@Nullable TabBarPopup from, Back back, Move move) {
+        TabBarPopup opened = open(from, back.mParent, move, back.mReopen);
         if (opened != null) opened.mScroll.post(() -> opened.mScroll.scrollTo(0, back.mScrollY));
+        return opened;
     }
 
     /** For screens that aren't panels but are opened from one: the way back to it, or null. */
@@ -1308,6 +1324,8 @@ final class TabBarPopup {
             @Override
             public boolean onPreDraw() {
                 mRoot.getViewTreeObserver().removeOnPreDrawListener(this);
+                SmoothnessLog.moving();
+                firstFrame();
                 if (mClosed) return true;
                 mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(duration).setInterpolator(Motion.STANDARD).withLayer()
                     .withEndAction(TabBarPopup.this::finishResize);
@@ -1317,6 +1335,12 @@ final class TabBarPopup {
         });
     }
 
+    private void firstFrame() {
+        Runnable waiting = mAtFirstFrame;
+        mAtFirstFrame = null;
+        if (waiting != null) waiting.run();
+    }
+
     private String title() {
         return mTitleView.getText().toString();
     }
@@ -1324,6 +1348,7 @@ final class TabBarPopup {
     /** Darken what is behind the panels as much as the last one showing wants, or not at all without one. */
     private void dim(long duration) {
         if (mDimsItself) {
+            if (mHandedOver) return;
             android.animation.ObjectAnimator.ofInt(mDimmer, "alpha", mDimmer.getAlpha(), mClosed ? 0 : Math.round(mDim * 255)).setDuration(duration).start();
             return;
         }
@@ -1358,21 +1383,36 @@ final class TabBarPopup {
 
     /** Close now for everyone else, and then move out of the screen. */
     private void close(Move move, long duration) {
+        close(move, duration, null);
+    }
+
+    /** @param next The panel taking its place, whose first frame this one waits for before moving. */
+    private void close(Move move, long duration, @Nullable TabBarPopup next) {
         if (mClosed || mFrame == null) return;
         // The rest of the app gets touches and the focus back right away
         if (mWindow != null) {
             mWindow.setTouchable(false);
             mWindow.update();
+        } else if (mHandedOver) {
+            mRoot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         } else if (mDialog.getWindow() != null) {
             mDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         }
         onDismissed();
         sClosing.add(this);
+        // In case it closes before it was ever drawn
+        firstFrame();
         if (move == Move.NONE) {
             // Once the one taking its place has been drawn
             MAIN.postDelayed(this::removeWindow, 50);
             return;
         }
+        Runnable leave = () -> leave(move, duration);
+        if (next != null && !next.mClosed) next.mAtFirstFrame = leave;
+        else leave.run();
+    }
+
+    private void leave(Move move, long duration) {
         dim(duration);
         mAfterResize = null;
         android.view.ViewPropertyAnimator animator = mRoot.animate().setDuration(duration).withLayer().withEndAction(this::removeWindow);
@@ -1387,7 +1427,8 @@ final class TabBarPopup {
         mAfterResize = null;
         try {
             if (mWindow != null) mWindow.dismiss();
-            if (mDialog != null) mDialog.dismiss();
+            if (mHandedOver) mFrame.removeView(mRoot);
+            else if (mDialog != null) mDialog.dismiss();
         } catch (Exception ignored) {}
     }
 
@@ -1447,11 +1488,13 @@ final class TabBarPopup {
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent event) {
-            return mDraggable && track(event);
+            // On its way out of a window that now shows another panel
+            return mClosed || (mDraggable && track(event));
         }
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (mClosed) return true;
             if (!mDraggable) return super.onTouchEvent(event);
             track(event);
             return true;
@@ -1613,70 +1656,27 @@ final class TabBarPopup {
         mSheetArea = sheetArea();
         onShowing();
         addHandle(cancelable);
-        mRoot.setPadding(0, 0, 0, navigationBar());
+        mCancelable = cancelable;
+        TabBarPopup from = sOpened == this && sFrom != null && sFrom.mDialog != null && sFrom.isShowing() && !sFrom.mHandedOver
+            && sFrom.mDimsItself == mDimsItself && sFrom.mContext == mContext ? sFrom : null;
+        boolean onKeyboard = from != null && from.mFrame.getPaddingBottom() > 0;
+        mRoot.setPadding(0, 0, 0, onKeyboard ? 0 : navigationBar());
         int height = measureHeight(sheetWidth(), modalMaxHeight());
         mRoot.mMaxHeight = modalMaxHeight();
 
-        // Android doesn't move small dialog windows above the keyboard, so this one covers the
-        // screen and makes room for the keyboard itself
-        mFrame = new android.widget.FrameLayout(mContext);
-        mFrame.addView(mRoot, sheetParams(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT));
-        mDimmer.setAlpha(0);
-        mFrame.setBackground(mDimmer);
-        mFrame.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top = insets.getSystemWindowInsetTop(), bar, keyboard;
-            if (Build.VERSION.SDK_INT >= 30) {
-                top = insets.getInsets(android.view.WindowInsets.Type.systemBars()).top;
-                bar = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
-                keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
-            } else {
-                bar = insets.getStableInsetBottom();
-                keyboard = insets.getSystemWindowInsetBottom() > bar ? insets.getSystemWindowInsetBottom() : 0;
-            }
-            if (mKeyboardClosing) keyboard = 0;
-            int moved = keyboard - v.getPaddingBottom();
-            v.setPadding(0, top + dp(8), 0, keyboard);
-            // The sheet itself goes behind the navigation bar, or stands on the keyboard
-            mRoot.setPadding(0, 0, 0, keyboard > 0 ? 0 : bar);
-            if (moved != 0 && v.isLaidOut() && !mClosed) {
-                // Follow the keyboard instead of jumping over it
-                mRoot.setTranslationY(mRoot.getTranslationY() + moved);
-                // This replaces a change of height that was still moving, so it has to finish it too
-                mRoot.animate().translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withEndAction(this::finishResize);
-            }
-            return insets.consumeSystemWindowInsets();
-        });
-        if (cancelable) {
-            mFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            mFrame.setOnClickListener(v -> dismiss());
-        }
-
-        mDialog = new Dialog(mContext, R.style.TabBarSheetDialog) {
-            @Override
-            public void onBackPressed() {
-                if (cancelable) TabBarPopup.this.cancel();
-            }
-        };
-        mDialog.setContentView(mFrame);
-        mDialog.setCancelable(cancelable);
-        mDialog.setOnDismissListener(d -> onDismissed());
         sShowing.add(this);
+        if (from != null) {
+            takeWindow(from);
+            if (onKeyboard && !mHasInput) KeyboardUtils.hideSoftKeyboard(mContext, mFrame);
+        } else if (!openWindow()) {
+            return;
+        }
         Window window = mDialog.getWindow();
         if (window != null) {
-            coverScreen(window);
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setWindowAnimations(0);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | (focusInput != null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                 : mHasInput ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
                 : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN));
-        }
-        try {
-            mDialog.show();
-        } catch (Exception ignored) {
-            sShowing.remove(this);
-            scheduleKeyboard();
-            return;
         }
         if (mSheetArea != null) mSheetArea.addOnLayoutChangeListener(mSheetAreaListener);
         SmoothnessLog.watch(mContext, title(), mCreated, window);
@@ -1692,6 +1692,87 @@ final class TabBarPopup {
                     mContext.getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(focusInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
             }, 150);
+        }
+    }
+
+    /** Show this panel in the window of the one it was opened from. */
+    private void takeWindow(TabBarPopup from) {
+        mHost = from.mHost;
+        mDialog = from.mDialog;
+        mFrame = from.mFrame;
+        mDimmer = from.mDimmer;
+        from.mHandedOver = true;
+        mHost.owner = this;
+        mFrame.addView(mRoot, sheetParams(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /**
+     * Open a window for this panel and the ones it leads to. Android doesn't move small dialog
+     * windows above the keyboard, so it covers the screen and makes room for the keyboard itself.
+     *
+     * @return Whether it could be shown.
+     */
+    private boolean openWindow() {
+        Host host = new Host();
+        host.owner = this;
+        mHost = host;
+        mFrame = new android.widget.FrameLayout(mContext);
+        mFrame.addView(mRoot, sheetParams(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT));
+        mDimmer.setAlpha(0);
+        mFrame.setBackground(mDimmer);
+        mFrame.setOnApplyWindowInsetsListener((v, insets) -> {
+            host.owner.fitToInsets(v, insets);
+            return insets.consumeSystemWindowInsets();
+        });
+        mFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        mFrame.setOnClickListener(v -> {
+            if (host.owner.mCancelable) host.owner.dismiss();
+        });
+
+        mDialog = new Dialog(mContext, R.style.TabBarSheetDialog) {
+            @Override
+            public void onBackPressed() {
+                if (host.owner.mCancelable) host.owner.cancel();
+            }
+        };
+        mDialog.setContentView(mFrame);
+        mDialog.setOnDismissListener(d -> host.owner.onDismissed());
+        Window window = mDialog.getWindow();
+        if (window != null) {
+            coverScreen(window);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setWindowAnimations(0);
+        }
+        try {
+            mDialog.show();
+            return true;
+        } catch (Exception ignored) {
+            sShowing.remove(this);
+            scheduleKeyboard();
+            return false;
+        }
+    }
+
+    private void fitToInsets(View frame, android.view.WindowInsets insets) {
+        int top = insets.getSystemWindowInsetTop(), bar, keyboard;
+        if (Build.VERSION.SDK_INT >= 30) {
+            top = insets.getInsets(android.view.WindowInsets.Type.systemBars()).top;
+            bar = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+            keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+        } else {
+            bar = insets.getStableInsetBottom();
+            keyboard = insets.getSystemWindowInsetBottom() > bar ? insets.getSystemWindowInsetBottom() : 0;
+        }
+        if (mKeyboardClosing) keyboard = 0;
+        int moved = keyboard - frame.getPaddingBottom();
+        frame.setPadding(0, top + dp(8), 0, keyboard);
+        // The sheet itself goes behind the navigation bar, or stands on the keyboard
+        mRoot.setPadding(0, 0, 0, keyboard > 0 ? 0 : bar);
+        if (moved != 0 && frame.isLaidOut() && !mClosed) {
+            // Follow the keyboard instead of jumping over it
+            mRoot.setTranslationY(mRoot.getTranslationY() + moved);
+            // This replaces a change of height that was still moving, so it has to finish it too
+            mRoot.animate().translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withEndAction(this::finishResize);
         }
     }
 

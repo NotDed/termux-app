@@ -36,6 +36,8 @@ final class SmoothnessLog {
 
     private static final List<String> LINES = new ArrayList<>();
     private static boolean sEnabled;
+    /** The panel that was opened last, until it starts moving. */
+    @Nullable private static Watch sOpening;
 
     private SmoothnessLog() {}
 
@@ -56,7 +58,14 @@ final class SmoothnessLog {
     static void watch(Context context, @Nullable String name, long startNs, @Nullable Window window) {
         if (!sEnabled || !(context instanceof Activity)) return;
         Activity activity = (Activity) context;
-        new Watch(activity, name == null || name.isEmpty() ? "☰" : name, startNs, window != null ? window : activity.getWindow()).start();
+        sOpening = new Watch(activity, name == null || name.isEmpty() ? "☰" : name, startNs, window != null ? window : activity.getWindow());
+        sOpening.start();
+    }
+
+    /** The panel has its first frame ready, and starts moving. A delay before this is seen as waiting, and after it as stuttering. */
+    static void moving() {
+        if (sOpening != null) sOpening.mMoving = System.nanoTime();
+        sOpening = null;
     }
 
     private static final class Watch implements Choreographer.FrameCallback, Window.OnFrameMetricsAvailableListener {
@@ -65,6 +74,8 @@ final class SmoothnessLog {
         private final long mStart;
         private final Window mWindow;
         private final List<Long> mGaps = new ArrayList<>();
+        /** When it started moving, or 0 before that. */
+        private long mMoving;
         private long mFirst;
         private long mLast;
         /** The slowest part of any frame: waiting for the main thread, layout, drawing, and the graphics chip. */
@@ -86,6 +97,8 @@ final class SmoothnessLog {
 
         @Override
         public void onFrameMetricsAvailable(Window window, FrameMetrics metrics, int dropped) {
+            // Frames from while it was being built
+            if (mMoving == 0 || (Build.VERSION.SDK_INT >= 26 && metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) < mMoving)) return;
             mWorst[0] = Math.max(mWorst[0], metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION));
             mWorst[1] = Math.max(mWorst[1], metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) + metrics.getMetric(FrameMetrics.ANIMATION_DURATION));
             mWorst[2] = Math.max(mWorst[2], metrics.getMetric(FrameMetrics.DRAW_DURATION) + metrics.getMetric(FrameMetrics.SYNC_DURATION));
@@ -95,7 +108,8 @@ final class SmoothnessLog {
         @Override
         public void doFrame(long time) {
             if (mFirst == 0) mFirst = time;
-            else mGaps.add(time - mLast);
+            // The frame it started in belongs to opening it
+            else if (mMoving != 0 && mLast >= mMoving) mGaps.add(time - mLast);
             mLast = time;
             if (time - mFirst < WATCH_NS) {
                 Choreographer.getInstance().postFrameCallback(this);
@@ -104,27 +118,37 @@ final class SmoothnessLog {
             try {
                 mWindow.removeOnFrameMetricsAvailableListener(this);
             } catch (Exception ignored) {}
-            float rate = mActivity.getWindowManager().getDefaultDisplay().getRefreshRate();
-            LINES.add(line(mName, (mFirst - mStart) / MS, mGaps, rate, mWorst));
+            LINES.add(line(mName, mMoving == 0 ? 0 : (mMoving - mStart) / MS, mGaps, mWorst));
             while (LINES.size() > MAX_LINES) LINES.remove(0);
             save(mActivity);
         }
     }
 
-    /** Frames that came later than the screen could have shown them. */
-    static int late(List<Long> gapsNs, float refreshRate) {
-        double frame = 1_000_000_000.0 / refreshRate;
+    /**
+     * The usual time between frames. Screens change their rate while something moves, so what the
+     * system says it is can't be relied on.
+     */
+    static long usualGap(List<Long> gapsNs) {
+        if (gapsNs.isEmpty()) return 0;
+        List<Long> sorted = new ArrayList<>(gapsNs);
+        java.util.Collections.sort(sorted);
+        return sorted.get(sorted.size() / 2);
+    }
+
+    /** Frames that came clearly later than usual. */
+    static int late(List<Long> gapsNs) {
+        double usual = usualGap(gapsNs);
         int late = 0;
-        for (long gap : gapsNs) if (gap > 1.5 * frame) late++;
+        for (long gap : gapsNs) if (gap > 1.5 * usual) late++;
         return late;
     }
 
-    static String line(String name, double readyMs, List<Long> gapsNs, float refreshRate, long[] worstNs) {
+    static String line(String name, double opensMs, List<Long> gapsNs, long[] worstNs) {
         long worst = 0;
         for (long gap : gapsNs) worst = Math.max(worst, gap);
-        int late = late(gapsNs, refreshRate);
-        return String.format(Locale.ROOT, "%s: ready %.0f ms, %d frames, %d late (%d%%), worst %.0f ms | wait %.0f, layout %.0f, draw %.0f, gpu %.0f",
-            name, readyMs, gapsNs.size(), late, gapsNs.isEmpty() ? 0 : Math.round(100f * late / gapsNs.size()), worst / MS,
+        long usual = usualGap(gapsNs);
+        return String.format(Locale.ROOT, "%s: opens in %.0f ms, then %d frames at %.0f Hz, %d late, worst %.0f ms | wait %.0f, layout %.0f, draw %.0f, gpu %.0f",
+            name, opensMs, gapsNs.size(), usual == 0 ? 0 : 1_000_000_000.0 / usual, late(gapsNs), worst / MS,
             worstNs[0] / MS, worstNs[1] / MS, worstNs[2] / MS, worstNs[3] / MS);
     }
 
