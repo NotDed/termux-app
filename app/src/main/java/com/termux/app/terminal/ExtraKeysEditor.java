@@ -132,10 +132,6 @@ final class ExtraKeysEditor {
         mDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         mDialog.setContentView(root);
         mDialog.setCanceledOnTouchOutside(false);
-        // Leaving without saving puts the saved layout back on the real row
-        mDialog.setOnDismissListener(d -> {
-            if (!mSaved) mActivity.restoreExtraKeys();
-        });
     }
 
     private void open() {
@@ -154,6 +150,17 @@ final class ExtraKeysEditor {
         }
         renderRows();
         preview();
+        // The row moves down when the keyboard finishes closing
+        View toolbar = mActivity.findViewById(R.id.terminal_toolbar_view_pager);
+        View.OnLayoutChangeListener fit = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (t != oldT) fitAboveExtraKeys();
+        };
+        toolbar.addOnLayoutChangeListener(fit);
+        mDialog.setOnDismissListener(d -> {
+            toolbar.removeOnLayoutChangeListener(fit);
+            // Leaving without saving puts the saved layout back on the real row
+            if (!mSaved) mActivity.restoreExtraKeys();
+        });
     }
 
     /** Size the screen to end right above the extra keys row, so the live preview stays visible. */
