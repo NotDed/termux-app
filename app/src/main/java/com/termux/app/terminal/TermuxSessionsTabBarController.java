@@ -760,17 +760,18 @@ public class TermuxSessionsTabBarController {
             return;
         }
 
-        popup.clearRows();
-        popup.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_ssh_needs_vpn, host.alias), null, null);
-        popup.addButtons(
-            new TabBarPopup.Button(mActivity.getString(R.string.action_open_anyway), TabBarPopup.Button.TEXT, () -> {
-                popup.dismiss();
-                open.run();
-            }),
-            new TabBarPopup.Button(mActivity.getString(R.string.action_connect_vpn), TabBarPopup.Button.PRIMARY, () -> {
-                popup.navigate(() -> showSshHostsPopup(mSshButton), () -> mVpnToggleController.connectThen(open));
-            }));
-        popup.relayout();
+        popup.navigate(() -> showSshHostsPopup(mSshButton), () -> {
+            TabBarPopup panel = new TabBarPopup(mActivity, host.alias);
+            panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_ssh_needs_vpn, host.alias), null, null);
+            panel.addButtons(
+                new TabBarPopup.Button(mActivity.getString(R.string.action_open_anyway), TabBarPopup.Button.TEXT, () -> {
+                    panel.dismiss();
+                    open.run();
+                }),
+                new TabBarPopup.Button(mActivity.getString(R.string.action_connect_vpn), TabBarPopup.Button.PRIMARY, () ->
+                    panel.navigate(() -> showSshHostsPopup(mSshButton), () -> mVpnToggleController.connectThen(open))));
+            panel.show(mToolsButton);
+        });
     }
 
     /** Show the saved commands from ~/.termux/snippets. Tapping types a command, ▶ runs it. */
@@ -856,17 +857,22 @@ public class TermuxSessionsTabBarController {
                 closeSession(session);
                 return;
             }
-            popup.clearRows();
-            popup.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_close_session_confirm), null, null);
-            popup.addButtons(
-                new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, popup::cancel),
-                new TabBarPopup.Button(mActivity.getString(R.string.action_close_session), TabBarPopup.Button.DANGER, () -> {
-                    popup.dismiss();
-                    closeSession(session);
-                }));
-            popup.relayout();
+            popup.navigate(reopen, () -> confirmClose(session));
         });
         popup.show(anchor);
+    }
+
+    /** Ask before closing a tab that is still running something. */
+    private void confirmClose(TerminalSession session) {
+        TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.action_close_session));
+        panel.addMessage(TabBarPopup.Kind.WARN, mActivity.getString(R.string.msg_close_session_confirm), null, null);
+        panel.addButtons(
+            new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
+            new TabBarPopup.Button(mActivity.getString(R.string.action_close_session), TabBarPopup.Button.DANGER, () -> {
+                panel.dismiss();
+                closeSession(session);
+            }));
+        panel.show(mToolsButton);
     }
 
     private int indexOf(TerminalSession session) {

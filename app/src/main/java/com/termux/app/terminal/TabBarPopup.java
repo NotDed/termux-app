@@ -1603,6 +1603,11 @@ final class TabBarPopup {
             return;
         }
         mRoot.setLayoutParams(sheetParams(width, from));
+        if (Math.abs(to - from) > dp(80)) {
+            // Mostly new content: let it appear, instead of riding along with the edge
+            mList.setAlpha(0);
+            mList.animate().alpha(1).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD);
+        }
         mHeightAnimator = android.animation.ValueAnimator.ofInt(from, to).setDuration(Motion.SETTLE_MS);
         mHeightAnimator.setInterpolator(Motion.STANDARD);
         mHeightAnimator.addUpdateListener(animator -> {
