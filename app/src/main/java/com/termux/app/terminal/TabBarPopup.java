@@ -227,8 +227,10 @@ final class TabBarPopup {
         GradientDrawable background = new GradientDrawable();
         background.setColor(ExtraKeysStyle.SHEET_COLOR);
         float radius = dp(28);
-        background.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
-        mRoot.setBackground(background);
+        background.setCornerRadius(radius);
+        // Equal corners are the quickest shape to draw, so the bottom ones are below the screen's edge
+        mRoot.setBackground(new android.graphics.drawable.InsetDrawable(background, 0, 0, 0, -Math.round(radius)));
+        mRoot.setPadding(0, 0, 0, 0);
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -1304,8 +1306,6 @@ final class TabBarPopup {
 
     /** Panels still moving out of the screen. */
     private static final java.util.Set<TabBarPopup> sClosing = new java.util.HashSet<>();
-    /** How far a panel moves aside for another one, as a part of its width. */
-    private static final float ASIDE = 0.25f;
 
     private void enter(int width, int height) {
         int duration = mEnter == Move.UP ? Motion.OPEN_MS : mEnter == Move.FORWARD ? Motion.FORWARD_MS : Motion.BACK_MS;
@@ -1313,12 +1313,10 @@ final class TabBarPopup {
             dim(0);
             return;
         }
+        // Only moved, without fading: that needs a picture of the whole panel first, which is slow to
+        // make on big screens, while drawing the panel itself takes next to nothing
         if (mEnter == Move.UP) mRoot.setTranslationY(height);
-        else if (mEnter == Move.FORWARD) mRoot.setTranslationX(width);
-        else {
-            mRoot.setTranslationX(-width * ASIDE);
-            mRoot.setAlpha(0);
-        }
+        else mRoot.setTranslationX(mEnter == Move.FORWARD ? width : -width);
         // From the first frame that is ready, so the time it took to get there isn't cut from the animation
         mRoot.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override
@@ -1327,7 +1325,7 @@ final class TabBarPopup {
                 SmoothnessLog.moving();
                 firstFrame();
                 if (mClosed) return true;
-                mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(duration).setInterpolator(Motion.STANDARD).withLayer()
+                mRoot.animate().translationX(0).translationY(0).setDuration(duration).setInterpolator(Motion.STANDARD)
                     .withEndAction(TabBarPopup.this::finishResize);
                 dim(duration);
                 return true;
@@ -1415,11 +1413,10 @@ final class TabBarPopup {
     private void leave(Move move, long duration) {
         dim(duration);
         mAfterResize = null;
-        android.view.ViewPropertyAnimator animator = mRoot.animate().setDuration(duration).withLayer().withEndAction(this::removeWindow);
+        android.view.ViewPropertyAnimator animator = mRoot.animate().setDuration(duration).withEndAction(this::removeWindow);
         int width = mRoot.getWidth();
         if (move == Move.UP) animator.translationY(mRoot.getHeight()).setInterpolator(Motion.LEAVE);
-        else if (move == Move.BACK) animator.translationX(width).setInterpolator(Motion.STANDARD);
-        else animator.translationX(-width * ASIDE).alpha(0).setInterpolator(Motion.STANDARD);
+        else animator.translationX(move == Move.BACK ? width : -width).setInterpolator(Motion.STANDARD);
     }
 
     private void removeWindow() {
@@ -1820,7 +1817,7 @@ final class TabBarPopup {
             mList.animate().alpha(1).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withLayer();
         }
         mRoot.setTranslationY(mRoot.getTranslationY() + to - from);
-        mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withEndAction(this::finishResize);
+        mRoot.animate().translationX(0).translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withEndAction(this::finishResize);
     }
 
     private void finishResize() {

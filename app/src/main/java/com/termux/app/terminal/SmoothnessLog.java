@@ -38,6 +38,7 @@ final class SmoothnessLog {
     private static boolean sEnabled;
     /** The panel that was opened last, until it starts moving. */
     @Nullable private static Watch sOpening;
+    @Nullable private static Watch sWatching;
 
     private SmoothnessLog() {}
 
@@ -58,7 +59,10 @@ final class SmoothnessLog {
     static void watch(Context context, @Nullable String name, long startNs, @Nullable Window window) {
         if (!sEnabled || !(context instanceof Activity)) return;
         Activity activity = (Activity) context;
+        // What the next panel needs isn't the fault of the one before
+        if (sWatching != null) sWatching.finish();
         sOpening = new Watch(activity, name == null || name.isEmpty() ? "☰" : name, startNs, window != null ? window : activity.getWindow());
+        sWatching = sOpening;
         sOpening.start();
     }
 
@@ -107,6 +111,7 @@ final class SmoothnessLog {
 
         @Override
         public void doFrame(long time) {
+            if (sWatching != this) return;
             if (mFirst == 0) mFirst = time;
             // The frame it started in belongs to opening it
             else if (mMoving != 0 && mLast >= mMoving) mGaps.add(time - mLast);
@@ -115,6 +120,11 @@ final class SmoothnessLog {
                 Choreographer.getInstance().postFrameCallback(this);
                 return;
             }
+            finish();
+        }
+
+        void finish() {
+            sWatching = null;
             try {
                 mWindow.removeOnFrameMetricsAvailableListener(this);
             } catch (Exception ignored) {}
