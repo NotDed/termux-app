@@ -13,6 +13,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -33,9 +34,9 @@ import java.util.concurrent.Executors;
 /**
  * Taskbar-like row of session tabs shown above the extra keys toolbar, so that sessions can be
  * switched without swiping in the left drawer from the screen edge (which conflicts with gesture
- * navigation). Laid out as a dock: fixed-size tabs that scroll on the left with the new session key
- * after them, and on the right only the pinned Claude usage and ssh keys plus a tools key that
- * opens the VPN, port forwards, snippets and settings.
+ * navigation). There are two layouts, see {@link #applyLayout}: the tabs in their own bar below the
+ * extra keys with a row of shortcuts above them, or a single bar with fixed-size tabs that scroll on
+ * the left and only the pinned keys on the right. The tools key opens everything else.
  */
 public class TermuxSessionsTabBarController {
 
@@ -54,7 +55,10 @@ public class TermuxSessionsTabBarController {
 
     private final TermuxActivity mActivity;
     private final List<TermuxSession> mSessions;
-    private final View mBarRoot;
+    private final TermuxSessionsTabBarView mBarRoot;
+    /** Holds the tabs while {@link TabBarFeatures#TABS_AT_BOTTOM} is on. */
+    private final TermuxSessionsTabBarView mBottomBar;
+    private final View mDivider;
     private final LinearLayout mTabsContainer;
     private final HorizontalScrollView mTabsScroll;
     private final View mToolsButton;
@@ -71,28 +75,33 @@ public class TermuxSessionsTabBarController {
     private final View mSshButton;
     private final View mPasteImageButton;
     private final View mNewSessionButton;
+    private final View mVpnButton;
+    private final View mForwardsButton;
+    private final View mSnippetsButton;
+    private final View mAskAiButton;
 
     private final Runnable mSaveRunnable = this::saveSessions;
 
-    public TermuxSessionsTabBarController(TermuxActivity activity, List<TermuxSession> sessions, View barRoot) {
+    public TermuxSessionsTabBarController(TermuxActivity activity, List<TermuxSession> sessions,
+                                          TermuxSessionsTabBarView barRoot, TermuxSessionsTabBarView bottomBar) {
         mActivity = activity;
         mSessions = sessions;
         mBarRoot = barRoot;
+        mBottomBar = bottomBar;
+        mDivider = barRoot.findViewById(R.id.terminal_sessions_tab_bar_divider);
         mTabsContainer = barRoot.findViewById(R.id.terminal_sessions_tabs);
         mTabsScroll = barRoot.findViewById(R.id.terminal_sessions_tabs_scroll);
         mToolsButton = barRoot.findViewById(R.id.tools_tab_button);
 
-        if (barRoot instanceof TermuxSessionsTabBarView) {
-            ((TermuxSessionsTabBarView) barRoot).setSwipeListener(forward -> {
-                TermuxTerminalSessionClient client = mActivity.getTermuxTerminalSessionClient();
-                if (client != null) client.switchToSession(forward);
-            });
-        }
+        TermuxSessionsTabBarView.SwipeListener swipe = forward -> {
+            TermuxTerminalSessionClient client = mActivity.getTermuxTerminalSessionClient();
+            if (client != null) client.switchToSession(forward);
+        };
+        barRoot.setSwipeListener(swipe);
+        bottomBar.setSwipeListener(swipe);
 
-        barRoot.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
-
-        // VPN and forwards live in the tools sheet: their controllers get a detached view to
-        // style, and open their popups from the tools key
+        // The VPN and forwards controllers get a detached view to style, and open their popups from
+        // the tools key: their own keys are styled here like their tiles, and may be hidden
         mVpnToggleController = new VpnToggleController(mActivity, new TextView(mActivity));
         mVpnToggleController.setAnchor(mToolsButton);
         mVpnToggleController.setOnStateChanged(this::onToolsStateChanged);
@@ -127,15 +136,53 @@ public class TermuxSessionsTabBarController {
             return true;
         });
 
+        mVpnButton = barRoot.findViewById(R.id.vpn_tab_button);
+        mVpnButton.setOnClickListener(v -> mVpnToggleController.toggle());
+
+        mForwardsButton = barRoot.findViewById(R.id.forwards_tab_button);
+        mForwardsButton.setOnClickListener(v -> mForwardsController.open());
+
+        mSnippetsButton = barRoot.findViewById(R.id.snippets_tab_button);
+        mSnippetsButton.setOnClickListener(this::showSnippetsPopup);
+
+        mAskAiButton = barRoot.findViewById(R.id.ask_ai_tab_button);
+        mAskAiButton.setOnClickListener(v -> ClaudeAiPanels.command(mActivity, mActivity.getCurrentSession()));
+
         mToolsButton.setOnClickListener(v -> showToolsSheet());
 
         restyle();
     }
 
     private void styleKey(View key, Drawable background) {
-        key.setBackground(ExtraKeysStyle.keyRipple(mActivity, background, ExtraKeysStyle.KEY_TEXT_COLOR));
+        styleKey(key, background, ExtraKeysStyle.KEY_TEXT_COLOR);
+    }
+
+    private void styleKey(View key, Drawable background, int iconColor) {
+        key.setBackground(ExtraKeysStyle.keyRipple(mActivity, background, iconColor));
         if (key instanceof ImageView)
-            ((ImageView) key).setImageTintList(ColorStateList.valueOf(ExtraKeysStyle.KEY_TEXT_COLOR));
+            ((ImageView) key).setImageTintList(ColorStateList.valueOf(iconColor));
+    }
+
+    /** A key that lights up while something is on, with a status dot or 0 for none. */
+    private void styleToggleKey(View key, boolean on, int dotColor) {
+        Drawable cap = on ? ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.ACCENT_COLOR, 0) : keycap();
+        styleKey(key, dotColor == 0 ? cap : withDot(cap, dotColor, 6),
+            on ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR);
+    }
+
+    /** {@code key} with a dot in its top corner. */
+    private Drawable withDot(Drawable key, int color, int sizeDp) {
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(color);
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{key, dot});
+        int size = Math.round(ExtraKeysStyle.dp(mActivity, sizeDp));
+        int end = ExtraKeysStyle.insetHorizontalPx(mActivity) + Math.round(ExtraKeysStyle.dp(mActivity, 3));
+        int top = ExtraKeysStyle.insetVerticalPx(mActivity) + Math.round(ExtraKeysStyle.dp(mActivity, 3));
+        layers.setLayerGravity(1, Gravity.TOP | Gravity.END);
+        layers.setLayerSize(1, size, size);
+        layers.setLayerInset(1, 0, top, end, 0);
+        return layers;
     }
 
     private Drawable keycap() {
@@ -147,6 +194,8 @@ public class TermuxSessionsTabBarController {
         styleKey(mSshButton, keycap());
         styleKey(mPasteImageButton, keycap());
         styleKey(mNewSessionButton, keycap());
+        styleKey(mSnippetsButton, keycap());
+        styleKey(mAskAiButton, keycap());
         mClaudeUsageController.applyButton();
         applyFeatures();
     }
@@ -156,9 +205,51 @@ public class TermuxSessionsTabBarController {
         mClaudeUsageButton.setVisibility(TabBarFeatures.isEnabled(mActivity, TabBarFeatures.CLAUDE_USAGE) ? View.VISIBLE : View.GONE);
         mSshButton.setVisibility(TabBarFeatures.isEnabled(mActivity, TabBarFeatures.SSH) ? View.VISIBLE : View.GONE);
         mPasteImageButton.setVisibility(TabBarFeatures.isEnabled(mActivity, TabBarFeatures.PASTE_IMAGE) ? View.VISIBLE : View.GONE);
+        applyLayout();
         update();
         updateToolsKey();
         refreshTools();
+    }
+
+    /**
+     * Put the tabs where the setting says: in their own bar below the extra keys, which leaves the
+     * upper bar to equally wide shortcuts, or in the upper bar next to a few small keys.
+     */
+    private void applyLayout() {
+        boolean bottom = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.TABS_AT_BOTTOM);
+        TermuxSessionsTabBarView bar = bottom ? mBottomBar : mBarRoot;
+        if (mTabsScroll.getParent() != bar) {
+            ((ViewGroup) mTabsScroll.getParent()).removeView(mTabsScroll);
+            bar.addView(mTabsScroll, 0);
+        }
+        mBottomBar.setVisibility(bottom ? View.VISIBLE : View.GONE);
+        mDivider.setVisibility(bottom ? View.GONE : View.VISIBLE);
+        // update() allows swipes on the bar with the tabs
+        mBarRoot.setSwipeEnabled(false);
+        mBottomBar.setSwipeEnabled(false);
+
+        showShortcut(mVpnButton, bottom, TabBarFeatures.VPN, TabBarFeatures.KEY_VPN);
+        showShortcut(mForwardsButton, bottom, TabBarFeatures.FORWARDS, TabBarFeatures.KEY_FORWARDS);
+        showShortcut(mSnippetsButton, bottom, TabBarFeatures.SNIPPETS, TabBarFeatures.KEY_SNIPPETS);
+        showShortcut(mAskAiButton, bottom, TabBarFeatures.AI, TabBarFeatures.KEY_ASK_AI);
+
+        for (View key : new View[]{mClaudeUsageButton, mSshButton, mPasteImageButton, mVpnButton, mForwardsButton,
+            mSnippetsButton, mAskAiButton, mToolsButton}) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) key.getLayoutParams();
+            params.width = bottom ? 0 : Math.round(ExtraKeysStyle.dp(mActivity, key == mClaudeUsageButton ? 40 : 36));
+            params.weight = bottom ? 1 : 0;
+            key.setLayoutParams(params);
+        }
+    }
+
+    private void showShortcut(View key, boolean bottom, String feature, String shortcut) {
+        key.setVisibility(bottom && TabBarFeatures.isEnabled(mActivity, feature) && TabBarFeatures.isEnabled(mActivity, shortcut)
+            ? View.VISIBLE : View.GONE);
+    }
+
+    /** Close the sheet on top, for Back. Returns whether there was one. */
+    public static boolean closeTopSheet() {
+        return TabBarPopup.closeTop();
     }
 
     /** VPN or forwards state changed: update the tools key's dot and an open tools sheet. */
@@ -168,13 +259,18 @@ public class TermuxSessionsTabBarController {
     }
 
     /**
-     * The tools key gets a small dot so the VPN and forwards stay visible without their own keys:
+     * Light up the VPN and forwards keys. The tools key gets a small dot for those without a visible key:
      * red if a forward failed, amber while the VPN connects, accent when the VPN or a forward is on.
      */
     private void updateToolsKey() {
-        boolean vpn = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.VPN);
-        boolean forwards = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.FORWARDS);
         VpnToggleController.State vpnState = mVpnToggleController.getState();
+        styleToggleKey(mVpnButton, vpnState == VpnToggleController.State.ON,
+            vpnState == VpnToggleController.State.CONNECTING ? TabBarPopup.DOT_AMBER : 0);
+        styleToggleKey(mForwardsButton, mForwardsController.getActiveCount() > 0,
+            mForwardsController.hasPendingFailure() ? TabBarPopup.DOT_RED : 0);
+
+        boolean vpn = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.VPN) && mVpnButton.getVisibility() != View.VISIBLE;
+        boolean forwards = TabBarFeatures.isEnabled(mActivity, TabBarFeatures.FORWARDS) && mForwardsButton.getVisibility() != View.VISIBLE;
 
         int dotColor = 0;
         if (forwards && mForwardsController.hasPendingFailure()) dotColor = TabBarPopup.DOT_RED;
@@ -182,22 +278,7 @@ public class TermuxSessionsTabBarController {
         else if ((vpn && vpnState == VpnToggleController.State.ON) || (forwards && mForwardsController.getActiveCount() > 0))
             dotColor = ExtraKeysStyle.ACCENT_COLOR;
 
-        Drawable key = keycap();
-        if (dotColor == 0) {
-            styleKey(mToolsButton, key);
-            return;
-        }
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(dotColor);
-        LayerDrawable layers = new LayerDrawable(new Drawable[]{key, dot});
-        int size = Math.round(ExtraKeysStyle.dp(mActivity, 6));
-        int end = ExtraKeysStyle.insetHorizontalPx(mActivity) + Math.round(ExtraKeysStyle.dp(mActivity, 3));
-        int top = ExtraKeysStyle.insetVerticalPx(mActivity) + Math.round(ExtraKeysStyle.dp(mActivity, 3));
-        layers.setLayerGravity(1, Gravity.TOP | Gravity.END);
-        layers.setLayerSize(1, size, size);
-        layers.setLayerInset(1, 0, top, end, 0);
-        styleKey(mToolsButton, layers);
+        styleToggleKey(mToolsButton, false, dotColor);
     }
 
     /** Open or close the tools sheet, for the DRAWER extra key and Ctrl+Alt+arrows that used to open the drawer. */
@@ -245,7 +326,7 @@ public class TermuxSessionsTabBarController {
         panel.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
             new TabBarPopup.Button(mActivity.getString(R.string.action_create), TabBarPopup.Button.PRIMARY, create));
-        panel.showCentered(true, holder[0]);
+        panel.showModal(true, holder[0]);
     }
 
     /** The sheet behind the tools key: tiles for the everyday tools, then a list of settings. */
@@ -255,7 +336,7 @@ public class TermuxSessionsTabBarController {
         sheet.setOnDismiss(() -> { if (mToolsSheet == sheet) mToolsSheet = null; });
         fillToolsSheet(sheet);
         sheet.setOnSheetResize(this::refreshTools);
-        sheet.showSheet(mToolsButton);
+        sheet.show(mToolsButton);
         checkClaudeBell();
     }
 
@@ -296,7 +377,7 @@ public class TermuxSessionsTabBarController {
         panel.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_claude_bell_why), null, null);
         panel.addOutput(mActivity.getString(R.string.msg_claude_bell_steps, TextUtils.join(", ", mClaudeWithoutBell)));
         panel.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     /** Rebuild an open tools sheet, so its VPN and forwards rows stay current. */
@@ -462,8 +543,7 @@ public class TermuxSessionsTabBarController {
         mTabsScroll.post(() -> {
             View content = mTabsScroll.getChildAt(0);
             boolean overflows = content != null && content.getWidth() > mTabsScroll.getWidth();
-            if (mBarRoot instanceof TermuxSessionsTabBarView)
-                ((TermuxSessionsTabBarView) mBarRoot).setSwipeEnabled(!overflows);
+            ((TermuxSessionsTabBarView) mTabsScroll.getParent()).setSwipeEnabled(!overflows);
             if (overflows && shownTab != null) {
                 int left = shownTab.getLeft();
                 int right = shownTab.getRight();
@@ -484,19 +564,7 @@ public class TermuxSessionsTabBarController {
     private Drawable getTabBackground(boolean isCurrent, boolean attention) {
         Drawable key = ExtraKeysStyle.keyBackground(mActivity,
             isCurrent ? ExtraKeysStyle.SOFT_ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, 0);
-        if (!attention) return key;
-
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(TabBarPopup.DOT_RED);
-        LayerDrawable layers = new LayerDrawable(new Drawable[]{key, dot});
-        int size = Math.round(ExtraKeysStyle.dp(mActivity, 7));
-        int end = ExtraKeysStyle.insetHorizontalPx(mActivity) + Math.round(ExtraKeysStyle.dp(mActivity, 3));
-        int top = ExtraKeysStyle.insetVerticalPx(mActivity) + Math.round(ExtraKeysStyle.dp(mActivity, 3));
-        layers.setLayerGravity(1, Gravity.TOP | Gravity.END);
-        layers.setLayerSize(1, size, size);
-        layers.setLayerInset(1, 0, top, end, 0);
-        return layers;
+        return attention ? withDot(key, TabBarPopup.DOT_RED, 7) : key;
     }
 
     /**
@@ -531,7 +599,7 @@ public class TermuxSessionsTabBarController {
             new TabBarPopup.Button(mActivity.getString(R.string.action_clear), TabBarPopup.Button.TEXT, () -> pick.accept(null)),
             new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
             new TabBarPopup.Button(mActivity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, () -> done[0].run()));
-        panel.showCentered(true, input);
+        panel.showModal(true, input);
     }
 
     /** Picker for the emoji of every tab of an SSH host. */
@@ -775,7 +843,7 @@ public class TermuxSessionsTabBarController {
         panel.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
             new TabBarPopup.Button(mActivity.getString(R.string.action_rename_session_confirm), TabBarPopup.Button.PRIMARY, apply));
-        panel.showCentered(true, holder[0]);
+        panel.showModal(true, holder[0]);
     }
 
     private void closeSession(TerminalSession session) {

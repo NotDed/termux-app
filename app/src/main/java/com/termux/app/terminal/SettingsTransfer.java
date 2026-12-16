@@ -191,7 +191,7 @@ public final class SettingsTransfer {
         if (items.isEmpty()) {
             panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_settings_nothing), null, null);
             panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
-            panel.showCentered(true, null);
+            panel.showModal(true, null);
             return;
         }
         Set<Item> chosen = new HashSet<>();
@@ -237,7 +237,7 @@ public final class SettingsTransfer {
                 panel.dismiss();
                 askPassphraseThen(activity, encrypt[0], passphrase -> build(activity, items, chosen, passphrase, true));
             }));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     private interface OnPassphrase {
@@ -270,7 +270,7 @@ public final class SettingsTransfer {
                 panel.dismiss();
                 then.run(a.toCharArray());
             }));
-        panel.showCentered(true, first);
+        panel.showModal(true, first);
     }
 
     private static void build(TermuxActivity activity, List<Item> all, Set<Item> chosen, @Nullable char[] passphrase, boolean share) {
@@ -472,7 +472,7 @@ public final class SettingsTransfer {
         panel.addButtons(
             new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
             new TabBarPopup.Button(activity.getString(R.string.action_continue), TabBarPopup.Button.PRIMARY, unlock));
-        panel.showCentered(true, input);
+        panel.showModal(true, input);
     }
 
     /** The import checklist: what the file holds, and whether each one replaces something here. */
@@ -531,7 +531,7 @@ public final class SettingsTransfer {
                 panel.dismiss();
                 apply(activity, entries, items, chosen);
             }));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     private static boolean anyExists(List<String> paths) {
@@ -621,7 +621,7 @@ public final class SettingsTransfer {
     private static TabBarPopup progress(TermuxActivity activity, int text) {
         TabBarPopup panel = new TabBarPopup(activity, null);
         panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(text), null, null);
-        panel.showCentered(false, null);
+        panel.showModal(false, null);
         return panel;
     }
 
@@ -629,7 +629,7 @@ public final class SettingsTransfer {
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_settings_transfer));
         panel.addMessage(kind, text, null, null);
         panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
 }

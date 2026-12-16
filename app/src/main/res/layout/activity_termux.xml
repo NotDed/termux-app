@@ -139,6 +139,7 @@
             </HorizontalScrollView>
 
             <View
+                android:id="@+id/terminal_sessions_tab_bar_divider"
                 android:layout_width="1dp"
                 android:layout_height="match_parent"
                 android:layout_marginHorizontal="4dp"
@@ -173,6 +174,39 @@
                 android:src="@drawable/ic_tb_attach"
                 android:contentDescription="@string/title_paste_image" />
 
+            <!-- Only shown while the tabs are in the bottom bar -->
+            <ImageView
+                android:id="@+id/vpn_tab_button"
+                android:layout_width="36dp"
+                android:layout_height="match_parent"
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_vpn"
+                android:contentDescription="@string/feature_vpn" />
+
+            <ImageView
+                android:id="@+id/forwards_tab_button"
+                android:layout_width="36dp"
+                android:layout_height="match_parent"
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_forwards"
+                android:contentDescription="@string/feature_forwards" />
+
+            <ImageView
+                android:id="@+id/snippets_tab_button"
+                android:layout_width="36dp"
+                android:layout_height="match_parent"
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_snippets"
+                android:contentDescription="@string/feature_snippets" />
+
+            <ImageView
+                android:id="@+id/ask_ai_tab_button"
+                android:layout_width="36dp"
+                android:layout_height="match_parent"
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_ai"
+                android:contentDescription="@string/tile_ask_ai" />
+
             <ImageView
                 android:id="@+id/tools_tab_button"
                 android:layout_width="36dp"
@@ -189,7 +223,18 @@
             android:layout_width="match_parent"
             android:layout_height="40dp"
             android:background="#FF000000"
-            android:layout_alignParentBottom="true" />
+            android:layout_above="@+id/terminal_sessions_bottom_bar"
+            android:layout_alignWithParentIfMissing="true" />
+
+        <!-- Takes the session tabs from the bar above the extra keys, see TermuxSessionsTabBarController.applyLayout() -->
+        <com.termux.app.terminal.TermuxSessionsTabBarView
+            android:id="@+id/terminal_sessions_bottom_bar"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_alignParentBottom="true"
+            android:background="#FF000000"
+            android:orientation="horizontal" />
 
     </RelativeLayout>
 

@@ -377,7 +377,7 @@ public final class ImagePaste {
             MAIN.post(() -> {
                 progress[0] = new TabBarPopup(activity, activity.getString(R.string.title_paste_image));
                 progress[0].addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_attach_uploading, host), null, null);
-                progress[0].showCentered(false, null);
+                progress[0].showModal(false, null);
             });
             List<String> remote = new ArrayList<>();
             String error = null;
@@ -656,7 +656,7 @@ public final class ImagePaste {
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_paste_image));
         panel.addMessage(kind, message, null, null);
         panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
 }

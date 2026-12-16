@@ -44,11 +44,7 @@
     </style>
 
 
-    <!-- Tab bar panels animate in from code, so only their exits are window animations -->
-    <style name="TabBarPopupAnimation">
-        <item name="android:windowExitAnimation">@anim/tab_bar_popup_exit</item>
-    </style>
-
+    <!-- Tab bar sheets slide in from code, so only their exit is a window animation -->
     <style name="TabBarSheetAnimation">
         <item name="android:windowExitAnimation">@anim/tab_bar_sheet_exit</item>
     </style>

@@ -183,7 +183,7 @@ public class VpnToggleController {
             holder[0].setText("");
             if (!connecting[0]) mOnConnected = null;
         });
-        panel.showCentered(true, holder[0]);
+        panel.showModal(true, holder[0]);
     }
 
     /** Show why the VPN command failed, with the last lines of its output. */
@@ -204,7 +204,7 @@ public class VpnToggleController {
         } else {
             panel.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
         }
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     /** Run the VPN script in the background. The password, if any, is only written to stdin. */

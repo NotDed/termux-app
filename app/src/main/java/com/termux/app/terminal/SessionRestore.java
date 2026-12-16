@@ -229,7 +229,7 @@ public final class SessionRestore {
                 markReady();
                 save(activity, activity.getTermuxService() == null ? null : activity.getTermuxService().getTermuxSessions());
             }));
-        panel.showCentered(false, null);
+        panel.showModal(false, null);
     }
 
     private static void restore(TermuxTerminalSessionClient client, List<Entry> entries) {

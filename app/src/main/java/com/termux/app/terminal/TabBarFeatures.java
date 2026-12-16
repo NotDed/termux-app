@@ -26,6 +26,14 @@ public final class TabBarFeatures {
     /** Tapping the terminal opens the keyboard, like stock Termux. Off: only the KEYBOARD key or Tools open it. */
     public static final String TAP_OPENS_KEYBOARD = "tap_opens_keyboard";
 
+    /** The session tabs in their own bar below the extra keys. Off: in one bar with the keys, above them. */
+    public static final String TABS_AT_BOTTOM = "tabs_at_bottom";
+    /** Shortcut keys shown next to the pinned ones while the tabs are at the bottom. */
+    public static final String KEY_VPN = "key_vpn";
+    public static final String KEY_FORWARDS = "key_forwards";
+    public static final String KEY_SNIPPETS = "key_snippets";
+    public static final String KEY_ASK_AI = "key_ask_ai";
+
     private static final String PREFS_NAME = "tabbar_features";
 
     private TabBarFeatures() {}
@@ -47,6 +55,10 @@ public final class TabBarFeatures {
         TabBarPopup panel = new TabBarPopup(context, context.getString(R.string.title_tabbar_features));
 
         panel.addHeader(context.getString(R.string.feature_group_on_bar));
+        TabBarPopup.Row[] shortcuts = new TabBarPopup.Row[4];
+        add(context, panel, TABS_AT_BOTTOM, R.string.feature_tabs_at_bottom, R.string.feature_tabs_at_bottom_desc, onChanged, checked -> {
+            for (TabBarPopup.Row row : shortcuts) row.setEnabled(checked);
+        });
         add(context, panel, CLAUDE_USAGE, R.string.feature_claude_usage, R.string.feature_claude_usage_desc, onChanged, null);
         TabBarPopup.Row[] sshOptions = new TabBarPopup.Row[1];
         add(context, panel, SSH, R.string.feature_ssh, R.string.feature_ssh_desc, onChanged, checked -> {
@@ -54,6 +66,13 @@ public final class TabBarFeatures {
         });
 
         add(context, panel, PASTE_IMAGE, R.string.feature_paste_image, R.string.feature_paste_image_desc, onChanged, null);
+
+        panel.addHeader(context.getString(R.string.feature_group_shortcuts));
+        shortcuts[0] = add(context, panel, KEY_VPN, R.string.feature_vpn, 0, onChanged, null);
+        shortcuts[1] = add(context, panel, KEY_FORWARDS, R.string.feature_forwards, 0, onChanged, null);
+        shortcuts[2] = add(context, panel, KEY_SNIPPETS, R.string.feature_snippets, 0, onChanged, null);
+        shortcuts[3] = add(context, panel, KEY_ASK_AI, R.string.tile_ask_ai, 0, onChanged, null);
+        for (TabBarPopup.Row row : shortcuts) row.setEnabled(isEnabled(context, TABS_AT_BOTTOM));
 
         panel.addHeader(context.getString(R.string.feature_group_in_tools));
         add(context, panel, VPN, R.string.feature_vpn, R.string.feature_vpn_desc, onChanged, null);
@@ -95,7 +114,7 @@ public final class TabBarFeatures {
         }
 
         panel.addButtons(new TabBarPopup.Button(context.getString(R.string.action_done), TabBarPopup.Button.PRIMARY, panel::dismiss));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     /** A row that cycles the model used for one kind of request: Opus, Sonnet, Haiku. */
@@ -113,7 +132,7 @@ public final class TabBarFeatures {
 
     private static TabBarPopup.Row add(Context context, TabBarPopup panel, String key, int label, int description,
                                        Runnable onChanged, TabBarPopup.OnToggle also) {
-        return panel.addSwitchRow(context.getString(label), context.getString(description), false, isEnabled(context, key), checked -> {
+        return panel.addSwitchRow(context.getString(label), description == 0 ? null : context.getString(description), false, isEnabled(context, key), checked -> {
             prefs(context).edit().putBoolean(key, checked).apply();
             if (also != null) also.onToggle(checked);
             if (onChanged != null) onChanged.run();

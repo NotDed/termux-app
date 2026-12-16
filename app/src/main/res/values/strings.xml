@@ -428,6 +428,9 @@
     <string name="msg_claude_bell_why">A tab gets a red dot when its session rings the terminal bell. Claude Code only rings it when its notifications are set to Terminal Bell.</string>
     <string name="msg_claude_bell_steps">In each of these, once: %1$s\n  /config → Notifications → Terminal Bell</string>
     <string name="feature_group_on_bar">On the bar</string>
+    <string name="feature_tabs_at_bottom">Session tabs at the bottom</string>
+    <string name="feature_tabs_at_bottom_desc">In their own row below the extra keys, with more shortcuts above</string>
+    <string name="feature_group_shortcuts">Shortcut row</string>
     <string name="feature_group_in_tools">In Tools ☰</string>
     <plurals name="msg_tools_forwards_active">
         <item quantity="one">%d active</item>

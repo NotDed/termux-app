@@ -67,7 +67,7 @@ final class ClaudeAiPanels {
             panel.addButtons(
                 new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
                 new TabBarPopup.Button(activity.getString(R.string.action_ai_ask), TabBarPopup.Button.PRIMARY, ask));
-            panel.showCentered(true, input[0]);
+            panel.showModal(true, input[0]);
         });
     }
 
@@ -133,7 +133,7 @@ final class ClaudeAiPanels {
                     TabBarPopup failed = new TabBarPopup(activity, activity.getString(R.string.title_ai_key));
                     failed.addMessage(TabBarPopup.Kind.ERROR, answer.error, null, null);
                     failed.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, failed::dismiss));
-                    failed.showCentered(true, null);
+                    failed.showModal(true, null);
                     return;
                 }
                 boolean saved = ClaudeApiKeyStore.save(activity, key);
@@ -157,7 +157,7 @@ final class ClaudeAiPanels {
                 new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss),
                 new TabBarPopup.Button(activity.getString(R.string.action_save), TabBarPopup.Button.PRIMARY, save));
         }
-        panel.showCentered(true, input[0]);
+        panel.showModal(true, input[0]);
     }
 
     // ---- Shared ----
@@ -167,7 +167,7 @@ final class ClaudeAiPanels {
         panel.addMessage(TabBarPopup.Kind.INFO, activity.getString(R.string.msg_ai_asking), null, null);
         panel.addFooter(sending);
         panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::dismiss));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
         return panel;
     }
 
@@ -175,7 +175,7 @@ final class ClaudeAiPanels {
         TabBarPopup panel = new TabBarPopup(activity, activity.getString(R.string.title_ai_key));
         panel.addMessage(kind, message, null, null);
         panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_ok), TabBarPopup.Button.PRIMARY, panel::dismiss));
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     private static void showError(TermuxActivity activity, TabBarPopup panel, String error) {
@@ -214,7 +214,7 @@ final class ClaudeAiPanels {
                 entry.answer.summary != null ? entry.answer.summary : entry.answer.cause, () -> {
                     panel.dismiss();
                     TabBarPopup answerPanel = new TabBarPopup(activity, entry.title);
-                    answerPanel.showCentered(true, null);
+                    answerPanel.showModal(true, null);
                     showAnswer(activity, answerPanel, entry.answer, session, false);
                 });
         }
@@ -229,7 +229,7 @@ final class ClaudeAiPanels {
         } else {
             panel.addButtons(new TabBarPopup.Button(activity.getString(R.string.action_close), TabBarPopup.Button.TEXT, panel::dismiss));
         }
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     private static long startOfToday() {

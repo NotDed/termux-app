@@ -139,6 +139,7 @@ final class ExtraKeysEditor {
     }
 
     private void open() {
+        com.termux.shared.view.KeyboardUtils.hideSoftKeyboard(mActivity, mActivity.getWindow().getDecorView());
         Window window = mDialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(ExtraKeysStyle.PANEL_COLOR));
@@ -322,7 +323,7 @@ final class ExtraKeysEditor {
         int[] mode = {key.isMacro() ? (macroToText(key.macro) != null ? 2 : 1) : 0};
         boolean[] enter = {key.isMacro() && key.macro.endsWith(" ENTER")};
         buildKeyPanel(panel, key, mode, enter, isPopup, onDone, actions);
-        panel.showCentered(true, null);
+        panel.showModal(true, null);
     }
 
     private void buildKeyPanel(TabBarPopup panel, ExtraKeysFile.Key key, int[] mode, boolean[] enter, boolean isPopup,

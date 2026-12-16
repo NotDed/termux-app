@@ -19,6 +19,7 @@ import android.os.IBinder;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -513,7 +514,8 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         termuxSessionsListView.setOnItemLongClickListener(mTermuxSessionListViewController);
 
         mTermuxSessionsTabBarController = new TermuxSessionsTabBarController(this,
-            mTermuxService.getTermuxSessions(), findViewById(R.id.terminal_sessions_tab_bar));
+            mTermuxService.getTermuxSessions(), findViewById(R.id.terminal_sessions_tab_bar),
+            findViewById(R.id.terminal_sessions_bottom_bar));
         // The controller is created after onStart() when the service connects
         if (isVisible())
             mTermuxSessionsTabBarController.onStart();
@@ -655,6 +657,20 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
 
 
+
+    /** Whether the Back press being handled closed a sheet, so its key up is swallowed too. */
+    private boolean mBackClosedSheet;
+
+    /** Back closes an open tab bar sheet, before the terminal can get it as Escape. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                mBackClosedSheet = TermuxSessionsTabBarController.closeTopSheet();
+            if (mBackClosedSheet) return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
 
     @SuppressLint("RtlHardcoded")
     @Override
