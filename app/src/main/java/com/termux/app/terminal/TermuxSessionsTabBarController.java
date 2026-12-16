@@ -233,6 +233,7 @@ public class TermuxSessionsTabBarController {
         mBottomBar.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
         mDivider.setBackgroundColor(ExtraKeysStyle.BORDER_COLOR);
         mActivity.getTerminalToolbarViewPager().setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
+        com.termux.view.textselection.TextSelectionHandleView.setColor(ExtraKeysStyle.ACCENT_COLOR);
         EditText textInput = mActivity.findViewById(R.id.terminal_toolbar_text_input);
         if (textInput != null) styleTextInput(textInput);
         if (android.os.Build.VERSION.SDK_INT >= 29) {

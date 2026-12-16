@@ -51,6 +51,14 @@ public class TextSelectionHandleView extends View {
 
     private long mLastTime;
 
+    /** The color of the handles, or 0 for the system's. */
+    private static int sColor;
+
+    /** Set the color of the handles shown from now on, or 0 for the system's. */
+    public static void setColor(int color) {
+        sColor = color;
+    }
+
     public TextSelectionHandleView(TerminalView terminalView, CursorController cursorController, int initialOrientation) {
         super(terminalView.getContext());
         this.terminalView = terminalView;
@@ -59,6 +67,10 @@ public class TextSelectionHandleView extends View {
 
         mHandleLeftDrawable = getContext().getDrawable(R.drawable.text_select_handle_left_material);
         mHandleRightDrawable = getContext().getDrawable(R.drawable.text_select_handle_right_material);
+        if (sColor != 0) {
+            mHandleLeftDrawable.mutate().setTint(sColor);
+            mHandleRightDrawable.mutate().setTint(sColor);
+        }
 
         setOrientation(mInitialOrientation);
     }
