@@ -125,10 +125,11 @@ final class ExtraKeysEditor {
             mDialog.show();
         } catch (Exception e) {
             TabBarPopup.sOverAnotherScreen = false;
+            TabBarPopup.giveKeyboard(mActivity, mKeyboardWasOpen);
             return;
         }
         mFrame.setTranslationY(mActivity.getResources().getDisplayMetrics().heightPixels);
-        mFrame.animate().translationY(0).setDuration(Motion.OPEN_MS).setInterpolator(Motion.STANDARD);
+        mFrame.animate().translationY(0).setDuration(Motion.OPEN_MS).setInterpolator(Motion.STANDARD).withLayer();
     }
 
     /** Add a page with a title bar over the others. {@code actions} go at the end of the bar. */
@@ -164,14 +165,14 @@ final class ExtraKeysEditor {
         mFrame.addView(page);
         if (first) return;
         page.setTranslationX(mFrame.getWidth());
-        page.animate().translationX(0).setDuration(Motion.FORWARD_MS).setInterpolator(Motion.STANDARD);
+        page.animate().translationX(0).setDuration(Motion.FORWARD_MS).setInterpolator(Motion.STANDARD).withLayer();
     }
 
     private void closePage() {
         if (mPages.size() < 2) return;
         View page = mPages.pop();
         KeyboardUtils.hideSoftKeyboard(mActivity, page);
-        page.animate().translationX(mFrame.getWidth()).setDuration(Motion.BACK_MS).setInterpolator(Motion.STANDARD).withEndAction(() -> mFrame.removeView(page));
+        page.animate().translationX(mFrame.getWidth()).setDuration(Motion.BACK_MS).setInterpolator(Motion.STANDARD).withLayer().withEndAction(() -> mFrame.removeView(page));
     }
 
     private void back() {
@@ -209,7 +210,7 @@ final class ExtraKeysEditor {
             mDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         // Shown under this screen, which then uncovers it
         if (goBack && mBack != null) TabBarPopup.goBack(mBack);
-        mFrame.animate().translationY(mFrame.getHeight()).setDuration(Motion.CLOSE_MS).setInterpolator(Motion.LEAVE).withEndAction(() -> {
+        mFrame.animate().translationY(mFrame.getHeight()).setDuration(Motion.CLOSE_MS).setInterpolator(Motion.LEAVE).withLayer().withEndAction(() -> {
             try {
                 mDialog.dismiss();
             } catch (Exception ignored) {}

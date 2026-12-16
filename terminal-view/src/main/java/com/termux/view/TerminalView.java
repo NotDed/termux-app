@@ -956,7 +956,20 @@ public final class TerminalView extends View {
      */
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        updateSize();
+        if (!mSizeFrozen) updateSize();
+    }
+
+    private boolean mSizeFrozen;
+
+    /**
+     * Keep the terminal's rows and columns while the view changes size for a moment, like when the
+     * keyboard closes behind a menu. Resizing lays out the whole history again, and makes full screen
+     * programs redraw. It catches up when this is turned off.
+     */
+    public void setSizeFrozen(boolean frozen) {
+        if (mSizeFrozen == frozen) return;
+        mSizeFrozen = frozen;
+        if (!frozen) updateSize();
     }
 
     /** Check if the terminal size in rows and columns should be updated. */

@@ -192,7 +192,9 @@ final class TabBarPopup {
     private boolean mClosed;
     /** The keyboard is closing, so the sheet already goes where the screen's bottom will be. */
     private boolean mKeyboardClosing;
-    @Nullable private android.animation.ValueAnimator mHeightAnimator;
+    /** Finishes a change of height that is still moving. */
+    @Nullable private Runnable mAfterResize;
+    private final long mCreated = System.nanoTime();
     /** Which tiles were lit when they were last drawn, to fade the ones that change. */
     private final java.util.Map<String, Boolean> mTileStates = new java.util.HashMap<>();
     /** The anchor window's root view. */
@@ -841,11 +843,12 @@ final class TabBarPopup {
     }
 
     /** Add a small note below what it is about, like when the numbers were updated. */
-    void addFooter(String text) {
+    TextView addFooter(String text) {
         endGroup();
         TextView footer = text(text, 12, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
         footer.setPadding(dp(8), dp(12), dp(8), dp(4));
         mList.addView(footer, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return footer;
     }
 
     /**
@@ -1061,9 +1064,11 @@ final class TabBarPopup {
         } catch (Exception ignored) {
             // Activity going away
             sShowing.remove(this);
+            scheduleKeyboard();
             return;
         }
         if (mSheetArea != null) mSheetArea.addOnLayoutChangeListener(mSheetAreaListener);
+        SmoothnessLog.watch(mContext, title(), mCreated, null);
         enter(bounds[0], bounds[1]);
     }
 
@@ -1208,6 +1213,8 @@ final class TabBarPopup {
     /** Longer than the keyboard takes to go away. */
     private static final int KEYBOARD_CLOSE_MS = 600;
     private static final Runnable KEYBOARD = TabBarPopup::restoreKeyboard;
+    /** The terminal keeps its size from the first panel until the keyboard is back, see {@link #unfreezeTerminal}. */
+    private static final Runnable UNFREEZE = TabBarPopup::unfreezeTerminal;
     /** Whether the keyboard was open before the first of the panels now showing. */
     private static boolean sKeyboardWasOpen;
     /** The keyboard is about to be shown again, so it being closed now means nothing. */
@@ -1219,6 +1226,8 @@ final class TabBarPopup {
         if (!(mContext instanceof TermuxActivity)) return;
         TermuxActivity activity = (TermuxActivity) mContext;
         if (!sKeyboardPending && sShowing.isEmpty()) sKeyboardWasOpen = KeyboardUtils.isSoftKeyboardVisible(activity);
+        MAIN.removeCallbacks(UNFREEZE);
+        activity.getTerminalView().setSizeFrozen(true);
         sKeyboardActivity = new java.lang.ref.WeakReference<>(activity);
         sKeyboardPending = false;
         MAIN.removeCallbacks(KEYBOARD);
@@ -1247,8 +1256,18 @@ final class TabBarPopup {
                 focused.requestFocus();
             }
             KeyboardUtils.showSoftKeyboard(activity, focused);
+            sKeyboardWasOpen = false;
+            MAIN.postDelayed(UNFREEZE, KEYBOARD_CLOSE_MS);
+            return;
         }
         sKeyboardWasOpen = false;
+        unfreezeTerminal();
+    }
+
+    private static void unfreezeTerminal() {
+        TermuxActivity activity = sKeyboardActivity.get();
+        // The extra keys editor brings the keyboard back itself when it closes
+        if (activity != null && sShowing.isEmpty() && !sOverAnotherScreen) activity.getTerminalView().setSizeFrozen(false);
     }
 
     /** Take over bringing the keyboard back: returns whether it was open, and forgets it. */
@@ -1284,8 +1303,22 @@ final class TabBarPopup {
             mRoot.setTranslationX(-width * ASIDE);
             mRoot.setAlpha(0);
         }
-        mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(duration).setInterpolator(Motion.STANDARD);
-        dim(duration);
+        // From the first frame that is ready, so the time it took to get there isn't cut from the animation
+        mRoot.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                mRoot.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (mClosed) return true;
+                mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(duration).setInterpolator(Motion.STANDARD).withLayer()
+                    .withEndAction(TabBarPopup.this::finishResize);
+                dim(duration);
+                return true;
+            }
+        });
+    }
+
+    private String title() {
+        return mTitleView.getText().toString();
     }
 
     /** Darken what is behind the panels as much as the last one showing wants, or not at all without one. */
@@ -1312,8 +1345,13 @@ final class TabBarPopup {
         View view = scrim;
         boolean gone = target == 0;
         view.setVisibility(View.VISIBLE);
-        view.animate().alpha(target).setDuration(duration).setInterpolator(Motion.STANDARD)
-            .withEndAction(() -> view.setVisibility(gone ? View.GONE : View.VISIBLE));
+        // A picture of the terminal meanwhile, instead of drawing all of its text for every step
+        View terminal = mContext instanceof TermuxActivity ? ((TermuxActivity) mContext).getTerminalView() : null;
+        if (terminal != null && duration > 0) terminal.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        view.animate().alpha(target).setDuration(duration).setInterpolator(Motion.STANDARD).withEndAction(() -> {
+            view.setVisibility(gone ? View.GONE : View.VISIBLE);
+            if (terminal != null) terminal.setLayerType(View.LAYER_TYPE_NONE, null);
+        });
     }
 
     private static final String SCRIM = "tab_bar_scrim";
@@ -1336,7 +1374,8 @@ final class TabBarPopup {
             return;
         }
         dim(duration);
-        android.view.ViewPropertyAnimator animator = mRoot.animate().setDuration(duration).withEndAction(this::removeWindow);
+        mAfterResize = null;
+        android.view.ViewPropertyAnimator animator = mRoot.animate().setDuration(duration).withLayer().withEndAction(this::removeWindow);
         int width = mRoot.getWidth();
         if (move == Move.UP) animator.translationY(mRoot.getHeight()).setInterpolator(Motion.LEAVE);
         else if (move == Move.BACK) animator.translationX(width).setInterpolator(Motion.STANDARD);
@@ -1345,7 +1384,7 @@ final class TabBarPopup {
 
     private void removeWindow() {
         sClosing.remove(this);
-        if (mHeightAnimator != null) mHeightAnimator.cancel();
+        mAfterResize = null;
         try {
             if (mWindow != null) mWindow.dismiss();
             if (mDialog != null) mDialog.dismiss();
@@ -1436,6 +1475,7 @@ final class TabBarPopup {
                         mDownY += mTouchSlop;
                         dy -= mTouchSlop;
                         animate().cancel();
+                        finishResize();
                     }
                     if (mDragging) setTranslationY(Math.max(0, dy));
                     break;
@@ -1601,7 +1641,8 @@ final class TabBarPopup {
             if (moved != 0 && v.isLaidOut() && !mClosed) {
                 // Follow the keyboard instead of jumping over it
                 mRoot.setTranslationY(mRoot.getTranslationY() + moved);
-                mRoot.animate().translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD);
+                // This replaces a change of height that was still moving, so it has to finish it too
+                mRoot.animate().translationY(0).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withEndAction(this::finishResize);
             }
             return insets.consumeSystemWindowInsets();
         });
@@ -1634,9 +1675,11 @@ final class TabBarPopup {
             mDialog.show();
         } catch (Exception ignored) {
             sShowing.remove(this);
+            scheduleKeyboard();
             return;
         }
         if (mSheetArea != null) mSheetArea.addOnLayoutChangeListener(mSheetAreaListener);
+        SmoothnessLog.watch(mContext, title(), mCreated, window);
         enter(sheetWidth(), height);
         if (focusInput != null) {
             // Asking for the keyboard right away is often ignored while the dialog window is
@@ -1655,58 +1698,54 @@ final class TabBarPopup {
     /** Fit the size and position to new content after it was rebuilt while showing. */
     void relayout() {
         if (!isShowing()) return;
-        if (mHeightAnimator != null) mHeightAnimator.cancel();
-        int from = mRoot.getHeight();
+        finishResize();
+        int from = mRoot.getHeight(), to;
         if (mWindow != null) {
             int[] bounds = sheetBounds();
+            to = bounds[1];
+            mRoot.setLayoutParams(sheetParams(ViewGroup.LayoutParams.MATCH_PARENT, to));
             // Room for both heights while it changes
-            mWindow.update(0, 0, bounds[0], Math.max(from, bounds[1]));
-            animateHeight(ViewGroup.LayoutParams.MATCH_PARENT, from, bounds[1], bounds[1],
-                () -> mWindow.update(0, 0, bounds[0], bounds[1]));
+            mWindow.update(0, 0, bounds[0], Math.max(from, to));
+            if (from > to) mAfterResize = () -> mWindow.update(0, 0, bounds[0], to);
         } else {
             mRoot.mMaxHeight = modalMaxHeight();
             int room = mFrame.getHeight() - mFrame.getPaddingTop() - mFrame.getPaddingBottom();
-            int to = measureHeight(sheetWidth(), room > 0 ? Math.min(room, modalMaxHeight()) : modalMaxHeight());
-            animateHeight(sheetWidth(), from, to, ViewGroup.LayoutParams.WRAP_CONTENT, null);
+            to = measureHeight(sheetWidth(), room > 0 ? Math.min(room, modalMaxHeight()) : modalMaxHeight());
+            mRoot.setLayoutParams(sheetParams(sheetWidth(), ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        if (from > 0 && from != to) moveToHeight(from, to);
+        else finishResize();
     }
 
-    /** Grow or shrink the sheet, and give it {@code after} as its height at the end. */
-    private void animateHeight(int width, int from, int to, int after, @Nullable Runnable onEnd) {
-        if (from == 0 || from == to) {
-            mRoot.setLayoutParams(sheetParams(width, after));
-            if (onEnd != null) onEnd.run();
-            return;
+    /**
+     * Show the sheet, which already has its new height, growing or shrinking to it. It is only moved,
+     * since laying it out for every step is slow.
+     */
+    private void moveToHeight(int from, int to) {
+        if (from > to) {
+            // The sheet comes down from where its edge was, over more of the same color
+            View below = new View(mContext);
+            below.setBackgroundColor(ExtraKeysStyle.SHEET_COLOR);
+            mFrame.addView(below, 0, sheetParams(mRoot.getWidth(), from - to));
+            Runnable resizeWindow = mAfterResize;
+            mAfterResize = () -> {
+                mFrame.removeView(below);
+                if (resizeWindow != null) resizeWindow.run();
+            };
         }
-        mRoot.setLayoutParams(sheetParams(width, from));
         if (Math.abs(to - from) > dp(80)) {
             // Mostly new content: let it appear, instead of riding along with the edge
             mList.setAlpha(0);
-            mList.animate().alpha(1).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD);
+            mList.animate().alpha(1).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withLayer();
         }
-        mHeightAnimator = android.animation.ValueAnimator.ofInt(from, to).setDuration(Motion.SETTLE_MS);
-        mHeightAnimator.setInterpolator(Motion.STANDARD);
-        mHeightAnimator.addUpdateListener(animator -> {
-            mRoot.getLayoutParams().height = (int) animator.getAnimatedValue();
-            mRoot.requestLayout();
-        });
-        mHeightAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
-            private boolean mCanceled;
+        mRoot.setTranslationY(mRoot.getTranslationY() + to - from);
+        mRoot.animate().translationX(0).translationY(0).alpha(1).setDuration(Motion.SETTLE_MS).setInterpolator(Motion.STANDARD).withEndAction(this::finishResize);
+    }
 
-            @Override
-            public void onAnimationCancel(android.animation.Animator animator) {
-                mCanceled = true;
-            }
-
-            @Override
-            public void onAnimationEnd(android.animation.Animator animator) {
-                mHeightAnimator = null;
-                if (mCanceled || mClosed) return;
-                mRoot.setLayoutParams(sheetParams(width, after));
-                if (onEnd != null) onEnd.run();
-            }
-        });
-        mHeightAnimator.start();
+    private void finishResize() {
+        Runnable after = mAfterResize;
+        mAfterResize = null;
+        if (after != null && !mClosed) after.run();
     }
 
     boolean isShowing() {
@@ -1733,6 +1772,9 @@ final class TabBarPopup {
         for (TabBarPopup popup : new java.util.ArrayList<>(sClosing)) popup.removeWindow();
         sShowing.clear();
         if (last != null) last.dim(0);
+        // Whatever happens to the keyboard, the terminal must not stay at an old size
+        TermuxActivity activity = sKeyboardActivity.get();
+        if (activity != null) activity.getTerminalView().setSizeFrozen(false);
         sLastOutsideAnchor = null;
     }
 

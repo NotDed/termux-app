@@ -102,9 +102,17 @@ public final class ImagePaste {
             sKeyboardAfterPick = TabBarPopup.takeKeyboard();
             pickFiles(activity);
         });
-        List<String> ssh = TabProcesses.sshTarget(session.getPid());
-        popup.addFooter(ssh != null ? activity.getString(R.string.msg_attach_ssh_footer, ssh.get(ssh.size() - 1))
-            : activity.getString(R.string.msg_paste_image_footer));
+        android.widget.TextView note = popup.addFooter(activity.getString(R.string.msg_paste_image_footer));
+        int pid = session.getPid();
+        // Looks at every process, so not before showing the panel
+        EXECUTOR.execute(() -> {
+            List<String> ssh = TabProcesses.sshTarget(pid);
+            if (ssh == null) return;
+            MAIN.post(() -> {
+                note.setText(activity.getString(R.string.msg_attach_ssh_footer, ssh.get(ssh.size() - 1)));
+                popup.relayout();
+            });
+        });
         popup.show(anchor);
     }
 

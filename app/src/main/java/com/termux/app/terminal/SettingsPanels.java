@@ -256,6 +256,9 @@ public final class SettingsPanels {
                 mActivity.getTerminalView().setIsTerminalViewKeyLoggingEnabled(checked);
             });
 
+        panel.addSwitchRow(text(R.string.settings_smoothness), text(R.string.settings_smoothness_desc), false, SmoothnessLog.isEnabled(), SmoothnessLog::setEnabled);
+        panel.addLinkRow(text(R.string.settings_smoothness_results), null, () -> panel.navigate(this::advanced, this::smoothness));
+
         logLevel(panel, text(R.string.settings_log_level), mPreferences.getLogLevel(), level -> mPreferences.setLogLevel(mActivity, level));
         // The other Termux apps, if they are installed
         TermuxAPIAppSharedPreferences api = TermuxAPIAppSharedPreferences.build(mActivity, false);
@@ -266,6 +269,15 @@ public final class SettingsPanels {
         if (tasker != null) pluginLogLevel(panel, "Termux:Tasker", tasker.getLogLevel(true), level -> tasker.setLogLevel(mActivity, level, true));
         TermuxWidgetAppSharedPreferences widget = TermuxWidgetAppSharedPreferences.build(mActivity, false);
         if (widget != null) pluginLogLevel(panel, "Termux:Widget", widget.getLogLevel(true), level -> widget.setLogLevel(mActivity, level, true));
+        panel.showModal(true, null);
+    }
+
+    private void smoothness() {
+        TabBarPopup panel = new TabBarPopup(mActivity, text(R.string.settings_smoothness_results));
+        String report = SmoothnessLog.report(mActivity);
+        panel.addOutput(report);
+        panel.addButtons(new TabBarPopup.Button(text(R.string.action_settings_share), TabBarPopup.Button.PRIMARY,
+            () -> ShareUtils.shareText(mActivity, text(R.string.settings_smoothness_results), report)));
         panel.showModal(true, null);
     }
 
