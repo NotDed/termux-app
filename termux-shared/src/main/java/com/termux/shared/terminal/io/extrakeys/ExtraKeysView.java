@@ -111,7 +111,7 @@ public final class ExtraKeysView extends GridLayout {
     /** Defines the default value for {@link #mButtonTextColor}. */
     public static final int DEFAULT_BUTTON_TEXT_COLOR = ExtraKeysStyle.KEY_TEXT_COLOR;
     /** Defines the default value for {@link #mButtonActiveTextColor}. */
-    public static final int DEFAULT_BUTTON_ACTIVE_TEXT_COLOR = 0xFF80DEEA;
+    public static final int DEFAULT_BUTTON_ACTIVE_TEXT_COLOR = ExtraKeysStyle.ACCENT_COLOR;
     /** Defines the default value for {@link #mButtonBackgroundColor}. */
     public static final int DEFAULT_BUTTON_BACKGROUND_COLOR = 0x00000000;
     /** Defines the default value for {@link #mButtonActiveBackgroundColor}. */

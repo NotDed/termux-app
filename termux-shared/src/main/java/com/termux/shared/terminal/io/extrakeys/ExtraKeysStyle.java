@@ -1,29 +1,59 @@
 package com.termux.shared.terminal.io.extrakeys;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+
+import java.util.Arrays;
 
 /**
- * Design tokens for the keycap look shared by the {@link ExtraKeysView} and the session tab bar.
+ * Design tokens for the keycap look shared by the {@link ExtraKeysView}, the session tab bar and its
+ * panels. On Android 12+ the colors come from the wallpaper, see {@link #loadColors}; the values
+ * below are used everywhere else.
  */
 public final class ExtraKeysStyle {
 
-    /** Background of the panel behind the keys. */
+    /** Background of the panel behind the keys, always black. */
     public static final int PANEL_COLOR = 0xFF000000;
+
     /** Fill of a key at rest. */
-    public static final int KEY_COLOR = 0xFF16161A;
+    public static int KEY_COLOR;
     /** Fill of a key while pressed. */
-    public static final int KEY_PRESSED_COLOR = 0xFF2C2C33;
-    /** Accent used for active modifiers and the active session tab. */
-    public static final int ACCENT_COLOR = 0xFF80DEEA;
+    public static int KEY_PRESSED_COLOR;
+    /** Fill of a group of rows inside a panel. */
+    public static int GROUP_COLOR;
+    /** Outline of panels and inputs. */
+    public static int BORDER_COLOR;
+    /** Lines between the rows of a group. */
+    public static int DIVIDER_COLOR;
+    /** Accent used for active modifiers, switches and main buttons. */
+    public static int ACCENT_COLOR;
     /** Text on top of an accent fill. */
-    public static final int ON_ACCENT_TEXT_COLOR = 0xFF0E0E10;
+    public static int ON_ACCENT_TEXT_COLOR;
+    /** Quieter accent, the fill of the active session tab. */
+    public static int SOFT_ACCENT_COLOR;
+    /** Text on top of a soft accent fill. */
+    public static int ON_SOFT_ACCENT_TEXT_COLOR;
     /** Key label color. */
-    public static final int KEY_TEXT_COLOR = 0xFFECECEC;
+    public static int KEY_TEXT_COLOR;
     /** Dimmed label color, for swipe-up hints and inactive tabs. */
-    public static final int KEY_HINT_TEXT_COLOR = 0xFF9A9AA2;
+    public static int KEY_HINT_TEXT_COLOR;
+
+    /** Colors without a wallpaper palette, in the order of {@link #apply}. */
+    private static final int[] DEFAULT_COLORS = {
+        0xFF16161A, 0xFF2C2C33, 0xFF101013, 0xFF26262C, 0xFF1E1E23,
+        0xFF80DEEA, 0xFF0E0E10, 0xFF1F4A50, 0xFF80DEEA, 0xFFECECEC, 0xFF9A9AA2};
+
+    private static int[] sColors;
+
+    static {
+        apply(DEFAULT_COLORS);
+    }
 
     /** Key label size in sp. */
     public static final int KEY_TEXT_SIZE_SP = 13;
@@ -32,12 +62,88 @@ public final class ExtraKeysStyle {
     /** Swipe-up hint label size in sp. */
     public static final int KEY_HINT_TEXT_SIZE_SP = 9;
 
-    public static final float CORNER_RADIUS_DP = 6f;
+    public static final float CORNER_RADIUS_DP = 12f;
     public static final float INSET_HORIZONTAL_DP = 2f;
     public static final float INSET_VERTICAL_DP = 2.5f;
     public static final float STROKE_WIDTH_DP = 1f;
 
     private ExtraKeysStyle() {}
+
+    private static void apply(int[] colors) {
+        sColors = colors;
+        KEY_COLOR = colors[0];
+        KEY_PRESSED_COLOR = colors[1];
+        GROUP_COLOR = colors[2];
+        BORDER_COLOR = colors[3];
+        DIVIDER_COLOR = colors[4];
+        ACCENT_COLOR = colors[5];
+        ON_ACCENT_TEXT_COLOR = colors[6];
+        SOFT_ACCENT_COLOR = colors[7];
+        ON_SOFT_ACCENT_TEXT_COLOR = colors[8];
+        KEY_TEXT_COLOR = colors[9];
+        KEY_HINT_TEXT_COLOR = colors[10];
+    }
+
+    /**
+     * Take the colors from the wallpaper palette on Android 12+, or the default ones. Views made
+     * before a change keep their old colors until they are restyled.
+     *
+     * @return Whether any color changed.
+     */
+    public static boolean loadColors(Context context) {
+        int[] colors = Build.VERSION.SDK_INT >= 31 ? wallpaperColors(context) : null;
+        if (colors == null) colors = DEFAULT_COLORS;
+        if (Arrays.equals(colors, sColors)) return false;
+        apply(colors);
+        return true;
+    }
+
+    /** The palette's colors in the order of {@link #apply}, or {@code null} if any is missing. */
+    private static int[] wallpaperColors(Context context) {
+        // The compile SDK predates these resources, so they are looked up by name
+        String[] names = {"neutral1_900", "neutral1_800", "neutral1_900", "neutral1_800", "neutral1_800",
+            "accent1_200", "accent1_800", "accent2_700", "accent2_100", "neutral1_100", "neutral2_400"};
+        int[] colors = new int[names.length];
+        try {
+            for (int i = 0; i < names.length; i++) {
+                int id = context.getResources().getIdentifier("system_" + names[i], "color", "android");
+                if (id == 0) return null;
+                colors[i] = context.getResources().getColor(id, null);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        colors[2] = onBlack(colors[2], 0.6f);
+        colors[4] = onBlack(colors[4], 0.6f);
+        return colors;
+    }
+
+    /** {@code color} at {@code amount} opacity over black, as an opaque color. */
+    private static int onBlack(int color, float amount) {
+        return Color.rgb(Math.round(Color.red(color) * amount), Math.round(Color.green(color) * amount),
+            Math.round(Color.blue(color) * amount));
+    }
+
+    /** {@code color} with its alpha replaced, from 0 to 255. */
+    public static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    /**
+     * Add a touch ripple to a background.
+     *
+     * @param content The background, or {@code null} for none.
+     * @param mask The shape the ripple stays inside.
+     * @param textColor The color of what is on top, which the ripple takes a tint of.
+     */
+    public static Drawable ripple(Drawable content, Drawable mask, int textColor) {
+        return new RippleDrawable(ColorStateList.valueOf(withAlpha(textColor, 0x33)), content, mask);
+    }
+
+    /** A {@link #keyBackground}-shaped ripple over {@code content}, for keys that use normal clicks. */
+    public static Drawable keyRipple(Context context, Drawable content, int textColor) {
+        return ripple(content, keyBackground(context, 0xFFFFFFFF, 0), textColor);
+    }
 
     public static float dp(Context context, float dp) {
         return dp * context.getResources().getDisplayMetrics().density;

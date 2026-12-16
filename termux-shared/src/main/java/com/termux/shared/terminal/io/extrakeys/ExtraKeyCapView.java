@@ -1,9 +1,12 @@
 package com.termux.shared.terminal.io.extrakeys;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -18,6 +21,13 @@ import androidx.annotation.Nullable;
  */
 @SuppressLint("ViewConstructor")
 public class ExtraKeyCapView extends Button {
+
+    private static final int FADE_MS = 100;
+
+    /** The keycap, kept so its color can fade without a new drawable for every frame. */
+    private final GradientDrawable mCap = new GradientDrawable();
+    private int mCapColor;
+    @Nullable private ValueAnimator mFade;
 
     private final Paint mHintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mLockPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -53,6 +63,11 @@ public class ExtraKeyCapView extends Button {
 
         mLockPaint.setColor(ExtraKeysStyle.ON_ACCENT_TEXT_COLOR);
 
+        mCap.setCornerRadius(ExtraKeysStyle.dp(context, ExtraKeysStyle.CORNER_RADIUS_DP));
+        int h = ExtraKeysStyle.insetHorizontalPx(context);
+        int v = ExtraKeysStyle.insetVerticalPx(context);
+        setBackground(new InsetDrawable(mCap, h, v, h, v));
+
         updateVisual();
     }
 
@@ -77,18 +92,37 @@ public class ExtraKeyCapView extends Button {
     }
 
     private void updateVisual() {
-        Context context = getContext();
-        if (mModifierActive) {
-            int fill = mPressedVisual ? ExtraKeysStyle.KEY_PRESSED_COLOR : ExtraKeysStyle.ACCENT_COLOR;
-            setBackground(ExtraKeysStyle.keyBackground(context, fill,
-                mModifierLocked ? ExtraKeysStyle.KEY_TEXT_COLOR : 0));
-            setTextColor(mPressedVisual ? ExtraKeysStyle.KEY_TEXT_COLOR : ExtraKeysStyle.ON_ACCENT_TEXT_COLOR);
-        } else {
-            setBackground(ExtraKeysStyle.keyBackground(context,
-                mPressedVisual ? ExtraKeysStyle.KEY_PRESSED_COLOR : ExtraKeysStyle.KEY_COLOR, 0));
-            setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
-        }
+        boolean accent = mModifierActive && !mPressedVisual;
+        setCapColor(accent ? ExtraKeysStyle.ACCENT_COLOR
+            : mPressedVisual ? ExtraKeysStyle.KEY_PRESSED_COLOR : ExtraKeysStyle.KEY_COLOR);
+        mCap.setStroke(mModifierLocked ? Math.max(1, Math.round(ExtraKeysStyle.dp(getContext(), ExtraKeysStyle.STROKE_WIDTH_DP))) : 0,
+            ExtraKeysStyle.KEY_TEXT_COLOR);
+        setTextColor(accent ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR);
         invalidate();
+    }
+
+    /** Fade the keycap to {@code color}, or set it right away while the key isn't on screen. */
+    private void setCapColor(int color) {
+        if (mFade != null) mFade.cancel();
+        mFade = null;
+        if (!isAttachedToWindow() || color == mCapColor) {
+            mCapColor = color;
+            mCap.setColor(color);
+            return;
+        }
+        mFade = ValueAnimator.ofArgb(mCapColor, color);
+        mFade.setDuration(FADE_MS);
+        mFade.addUpdateListener(animation -> {
+            mCapColor = (int) animation.getAnimatedValue();
+            mCap.setColor(mCapColor);
+        });
+        mFade.start();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mFade != null) mFade.end();
+        super.onDetachedFromWindow();
     }
 
     @Override
