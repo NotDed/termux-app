@@ -487,7 +487,8 @@ public class TermuxTerminalSessionClient extends TermuxTerminalSessionClientBase
             File colorsFile = TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE;
             File fontFile = TermuxConstants.TERMUX_FONT_FILE;
 
-            final Properties props = new Properties();
+            // The theme's colors, with those of the user's own file over them
+            final Properties props = Themes.terminalProperties(mActivity);
             if (colorsFile.isFile()) {
                 try (InputStream in = new FileInputStream(colorsFile)) {
                     props.load(in);
@@ -495,9 +496,11 @@ public class TermuxTerminalSessionClient extends TermuxTerminalSessionClientBase
             }
 
             TerminalColors.COLOR_SCHEME.updateWith(props);
-            TerminalSession session = mActivity.getCurrentSession();
-            if (session != null && session.getEmulator() != null) {
-                session.getEmulator().mColors.reset();
+            if (mActivity.getTermuxService() != null) {
+                for (com.termux.shared.shell.TermuxSession each : mActivity.getTermuxService().getTermuxSessions()) {
+                    TerminalSession session = each.getTerminalSession();
+                    if (session != null && session.getEmulator() != null) session.getEmulator().mColors.reset();
+                }
             }
             updateBackgroundColor();
 

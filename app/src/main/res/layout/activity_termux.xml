@@ -7,7 +7,8 @@
     android:orientation="vertical"
     android:fitsSystemWindows="true">
 
-    <RelativeLayout
+    <!-- The terminal and the bars, in the order the user chose, see RowOrder -->
+    <LinearLayout
         android:id="@+id/activity_termux_root_relative_layout"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -19,10 +20,8 @@
         <androidx.drawerlayout.widget.DrawerLayout
             android:id="@+id/drawer_layout"
             android:layout_width="match_parent"
-            android:layout_alignParentTop="true"
-            android:layout_above="@+id/terminal_sessions_tab_bar"
-            android:layout_alignWithParentIfMissing="true"
-            android:layout_height="match_parent">
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
             <com.termux.view.TerminalView
                 android:id="@+id/terminal_view"
@@ -99,9 +98,6 @@
             android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="36dp"
-            android:layout_above="@+id/terminal_toolbar_view_pager"
-            android:layout_alignWithParentIfMissing="true"
-            android:background="#FF000000"
             android:orientation="horizontal"
             android:paddingHorizontal="0dp">
 
@@ -222,9 +218,7 @@
             android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="40dp"
-            android:background="#FF000000"
-            android:layout_above="@+id/terminal_sessions_bottom_bar"
-            android:layout_alignWithParentIfMissing="true" />
+            android:background="#FF000000" />
 
         <!-- Takes the session tabs from the bar above the extra keys, see TermuxSessionsTabBarController.applyLayout() -->
         <com.termux.app.terminal.TermuxSessionsTabBarView
@@ -232,11 +226,9 @@
             android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="36dp"
-            android:layout_alignParentBottom="true"
-            android:background="#FF000000"
             android:orientation="horizontal" />
 
-    </RelativeLayout>
+    </LinearLayout>
 
     <View
         android:id="@+id/activity_termux_bottom_space_view"

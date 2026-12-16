@@ -56,6 +56,8 @@ final class ExtraKeysGrid extends ViewGroup {
     private static final int MOVE_MS = 150;
 
     private final boolean mEditRows;
+    /** Each row is one block, dragged from anywhere on it. */
+    private final boolean mWholeRows;
     private final Listener mListener;
     private final int mTouchSlop;
     private final List<List<View>> mRows = new ArrayList<>();
@@ -73,8 +75,18 @@ final class ExtraKeysGrid extends ViewGroup {
 
     /** @param editRows Show a handle to move each row, and allow dropping keys on a new one. */
     ExtraKeysGrid(Context context, boolean editRows, Listener listener) {
+        this(context, editRows, false, listener);
+    }
+
+    /** Rows that are only moved up and down as a whole. */
+    ExtraKeysGrid(Context context, Listener listener) {
+        this(context, true, true, listener);
+    }
+
+    private ExtraKeysGrid(Context context, boolean editRows, boolean wholeRows, Listener listener) {
         super(context);
         mEditRows = editRows;
+        mWholeRows = wholeRows;
         mListener = listener;
         mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setWillNotDraw(false);
@@ -124,7 +136,7 @@ final class ExtraKeysGrid extends ViewGroup {
                 key.setText(cell.label);
                 key.setAllCaps(allCaps);
                 key.setHintText(cell.hint);
-                key.setModifierState(r == selectedRow && (k == selectedIndex), false);
+                key.setModifierState(r == selectedRow && k == selectedIndex, false);
                 key.setOnClickListener(v -> mListener.onTap(row, index));
                 key.setAccessibilityDelegate(new MoveActions(row, index));
                 keys.add(key);
@@ -253,7 +265,7 @@ final class ExtraKeysGrid extends ViewGroup {
             mFromRow = -1;
             return;
         }
-        if (x < keysLeft()) {
+        if (mWholeRows || x < keysLeft()) {
             mFromIndex = -1;
             return;
         }
@@ -357,7 +369,7 @@ final class ExtraKeysGrid extends ViewGroup {
             if (mIndex < mRows.get(mRow).size() - 1) add(info, R.id.extra_keys_move_right, R.string.action_extra_keys_move_right);
             if (!mEditRows) return;
             if (mRow > 0) add(info, R.id.extra_keys_move_up, R.string.action_extra_keys_move_up);
-            add(info, R.id.extra_keys_move_down, R.string.action_extra_keys_move_down);
+            if (!mWholeRows || mRow < mRows.size() - 1) add(info, R.id.extra_keys_move_down, R.string.action_extra_keys_move_down);
         }
 
         private void add(AccessibilityNodeInfo info, int id, int label) {

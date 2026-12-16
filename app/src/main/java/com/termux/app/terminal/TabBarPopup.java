@@ -47,7 +47,6 @@ import com.termux.shared.view.KeyboardUtils;
  */
 final class TabBarPopup {
 
-    static final int DOT_GREY = 0xFF6E6E78;
     static final int DOT_GREEN = 0xFF66BB6A;
     static final int DOT_RED = 0xFFEF5350;
     static final int DOT_AMBER = 0xFFFFC107;
@@ -198,6 +197,8 @@ final class TabBarPopup {
     private boolean mDraggable;
     /** Whether the panel has a text field, and so needs the keyboard. */
     private boolean mHasInput;
+    /** How much a modal panel darkens what is behind it. */
+    private float mDim = 0.6f;
     private Runnable mOnSheetResize;
 
     TabBarPopup(Context context, @Nullable String title) {
@@ -263,9 +264,19 @@ final class TabBarPopup {
         mOnDismiss = onDismiss;
     }
 
+    /** Change how much a modal panel darkens what is behind it, 0 to see the colors there as they are. */
+    void setDim(float dim) {
+        mDim = dim;
+    }
+
+    /** For panels with a text field that isn't what they are mostly for. */
+    void closeKeyboardAnyway() {
+        mHasInput = false;
+    }
+
     /** Add a small icon button to the title bar, like edit or refresh. */
     View addHeaderAction(int icon, String description, Runnable action) {
-        ImageView button = icon(icon, ExtraKeysStyle.ACCENT_COLOR);
+        ImageView button = icon(icon, ExtraKeysStyle.KEY_TEXT_COLOR);
         button.setScaleType(ImageView.ScaleType.CENTER);
         button.setContentDescription(description);
         button.setBackground(pressable(0, dp(20)));
@@ -303,7 +314,7 @@ final class TabBarPopup {
         if (mGroup == null) {
             mGroup = new LinearLayout(mContext);
             mGroup.setOrientation(LinearLayout.VERTICAL);
-            mGroup.setBackground(shape(ExtraKeysStyle.GROUP_COLOR, dp(16)));
+            mGroup.setBackground(shape(ExtraKeysStyle.KEY_COLOR, dp(16)));
             mGroup.setClipToOutline(true);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             params.topMargin = dp(6);
@@ -343,12 +354,12 @@ final class TabBarPopup {
         if (icon != 0) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(22), dp(22));
             params.rightMargin = dp(14);
-            row.addView(icon(icon, ExtraKeysStyle.ACCENT_COLOR), params);
+            row.addView(icon(icon, ExtraKeysStyle.KEY_TEXT_COLOR), params);
         }
 
         TextView dot = null;
         if (withDot) {
-            dot = text("●", 11, DOT_GREY);
+            dot = text("●", 11, ExtraKeysStyle.DISABLED_TEXT_COLOR);
             dot.setPadding(0, 0, dp(10), 0);
             row.addView(dot);
         }
@@ -392,7 +403,7 @@ final class TabBarPopup {
         chip.setGravity(Gravity.CENTER);
         chip.setMinWidth(dp(44));
         chip.setPadding(dp(12), dp(7), dp(12), dp(7));
-        GradientDrawable shape = shape(ExtraKeysStyle.KEY_COLOR, dp(16));
+        GradientDrawable shape = shape(ExtraKeysStyle.KEY_PRESSED_COLOR, dp(16));
         shape.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x66));
         chip.setBackground(pressable(shape, dp(16), ExtraKeysStyle.ACCENT_COLOR));
         if (onClick != null) chip.setOnClickListener(v -> onClick.run());
@@ -425,8 +436,8 @@ final class TabBarPopup {
     Row addSwitchRow(String label, @Nullable String subtitle, boolean withDot, boolean checked, OnToggle onToggle) {
         Switch toggle = new Switch(mContext);
         int[][] states = {{android.R.attr.state_checked}, {}};
-        toggle.setThumbTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.ACCENT_COLOR, 0xFFB0B0B8}));
-        toggle.setTrackTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x99), 0xFF4A4A52}));
+        toggle.setThumbTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.ACCENT_COLOR, ExtraKeysStyle.CONTROL_COLOR}));
+        toggle.setTrackTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x99), ExtraKeysStyle.withAlpha(ExtraKeysStyle.CONTROL_COLOR, 0x66)}));
         return addToggleRow(toggle, label, subtitle, withDot, checked, onToggle);
     }
 
@@ -434,7 +445,7 @@ final class TabBarPopup {
     Row addCheckRow(String label, @Nullable String subtitle, boolean checked, OnToggle onToggle) {
         CheckBox toggle = new CheckBox(mContext);
         int[][] states = {{android.R.attr.state_checked}, {}};
-        toggle.setButtonTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.ACCENT_COLOR, 0xFF8A8A92}));
+        toggle.setButtonTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.ACCENT_COLOR, ExtraKeysStyle.CONTROL_COLOR}));
         return addToggleRow(toggle, label, subtitle, false, checked, onToggle);
     }
 
@@ -511,7 +522,7 @@ final class TabBarPopup {
         view.setTextIsSelectable(true);
         view.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(ExtraKeysStyle.GROUP_COLOR);
+        shape.setColor(ExtraKeysStyle.KEY_COLOR);
         shape.setCornerRadius(dp(12));
         view.setBackground(shape);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -551,7 +562,7 @@ final class TabBarPopup {
         LinearLayout track = new LinearLayout(mContext);
         track.setOrientation(LinearLayout.HORIZONTAL);
         GradientDrawable trackShape = new GradientDrawable();
-        trackShape.setColor(ExtraKeysStyle.KEY_COLOR);
+        trackShape.setColor(ExtraKeysStyle.KEY_PRESSED_COLOR);
         trackShape.setCornerRadius(dp(3));
         track.setBackground(trackShape);
         track.setWeightSum(100f);
@@ -611,7 +622,7 @@ final class TabBarPopup {
 
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
         iconParams.rightMargin = dp(12);
-        view.addView(icon(tile.icon, tile.mOn ? textColor : ExtraKeysStyle.ACCENT_COLOR), iconParams);
+        view.addView(icon(tile.icon, textColor), iconParams);
 
         LinearLayout texts = new LinearLayout(mContext);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -689,7 +700,7 @@ final class TabBarPopup {
             segment.setGravity(Gravity.CENTER);
             segment.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
             segment.setPadding(dp(6), dp(9), dp(6), dp(9));
-            segment.setBackground(pressable(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.GROUP_COLOR, dp(18)));
+            segment.setBackground(pressable(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, dp(18)));
             segment.setOnClickListener(v -> onSelect.accept(index));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) params.leftMargin = dp(6);
@@ -722,7 +733,7 @@ final class TabBarPopup {
         input.setSingleLine(true);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         input.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
-        input.setHintTextColor(0xFF6E6E78);
+        input.setHintTextColor(ExtraKeysStyle.DISABLED_TEXT_COLOR);
         input.setHint(hint);
         input.setPadding(dp(16), dp(12), dp(16), dp(12));
         input.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -765,11 +776,11 @@ final class TabBarPopup {
         }
 
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(ExtraKeysStyle.GROUP_COLOR);
+        focused.setColor(ExtraKeysStyle.KEY_COLOR);
         focused.setCornerRadius(dp(16));
         focused.setStroke(Math.max(1, dp(1.5f)), ExtraKeysStyle.ACCENT_COLOR);
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(ExtraKeysStyle.GROUP_COLOR);
+        normal.setColor(ExtraKeysStyle.KEY_COLOR);
         normal.setCornerRadius(dp(16));
         normal.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.BORDER_COLOR);
         input.setBackground(null);
@@ -995,12 +1006,7 @@ final class TabBarPopup {
             return;
         }
         // Stay until the new one has slid over this one, so the terminal doesn't show in between
-        if (mWindow != null) {
-            mWindow.setAnimationStyle(0);
-            mWindow.update();
-        }
-        if (mDialog != null && mDialog.getWindow() != null) mDialog.getWindow().setWindowAnimations(0);
-        MAIN.postDelayed(this::dismiss, SHEET_ENTER_MS);
+        leaveUnseen(SHEET_ENTER_MS);
     }
 
     /** Go back to the panel this one was opened from, or close it if it wasn't. */
@@ -1011,6 +1017,24 @@ final class TabBarPopup {
             goBack(mBack);
         }
         dismiss();
+    }
+
+    /** Show the panel again in its place with {@code reopen}, like in new colors. */
+    void replace(Runnable reopen) {
+        if (mLeaving) return;
+        mLeaving = true;
+        goBack(new Back(reopen, mScroll.getScrollY(), mBack));
+        leaveUnseen(50);
+    }
+
+    /** Close once another panel covers this one, without it being noticed. */
+    private void leaveUnseen(int delayMs) {
+        if (mWindow != null) {
+            mWindow.setAnimationStyle(0);
+            mWindow.update();
+        }
+        if (mDialog != null && mDialog.getWindow() != null) mDialog.getWindow().setWindowAnimations(0);
+        MAIN.postDelayed(this::dismiss, delayMs);
     }
 
     boolean hasBack() {
@@ -1339,7 +1363,7 @@ final class TabBarPopup {
         if (window != null) {
             coverScreen(window);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(0.6f);
+            window.setDimAmount(mDim);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | (focusInput != null ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                 : mHasInput ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED

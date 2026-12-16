@@ -621,6 +621,15 @@ public final class ExtraKeysView extends GridLayout {
 
 
 
+    /** Whether something this high fits above a key: not when the keys are at the top of the screen. */
+    private static boolean hasRoomAbove(View view, int height) {
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        android.graphics.Rect frame = new android.graphics.Rect();
+        view.getWindowVisibleDisplayFrame(frame);
+        return location[1] - height >= frame.top;
+    }
+
     void showPopup(View view, ExtraKeyButton extraButton) {
         int width = view.getMeasuredWidth();
         int height = view.getMeasuredHeight();
@@ -648,7 +657,7 @@ public final class ExtraKeysView extends GridLayout {
         mPopupWindow.setContentView(button);
         mPopupWindow.setOutsideTouchable(true);
         mPopupWindow.setFocusable(false);
-        mPopupWindow.showAsDropDown(view, 0, -2 * height);
+        mPopupWindow.showAsDropDown(view, 0, hasRoomAbove(view, height) ? -2 * height : 0);
     }
 
     private void dismissPopup() {
@@ -681,7 +690,7 @@ public final class ExtraKeysView extends GridLayout {
         mPreviewWindow.setTouchable(false);
         mPreviewWindow.setAnimationStyle(0);
         try {
-            mPreviewWindow.showAsDropDown(view, -(previewWidth - width) / 2, -(height + previewHeight));
+            mPreviewWindow.showAsDropDown(view, -(previewWidth - width) / 2, hasRoomAbove(view, previewHeight) ? -(height + previewHeight) : 0);
         } catch (Exception e) {
             mPreviewWindow = null;
         }

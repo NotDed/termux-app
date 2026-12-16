@@ -218,6 +218,10 @@ public class TermuxSessionsTabBarController {
 
     /** Draw everything with the current {@link ExtraKeysStyle} colors. */
     public void restyle() {
+        mBarRoot.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
+        mBottomBar.setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
+        mDivider.setBackgroundColor(ExtraKeysStyle.BORDER_COLOR);
+        mActivity.getTerminalToolbarViewPager().setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
         styleKey(mSshButton, keycap());
         styleKey(mPasteImageButton, keycap());
         styleKey(mNewSessionButton, keycap());
@@ -255,6 +259,7 @@ public class TermuxSessionsTabBarController {
             ((ViewGroup) mNewSessionButton.getParent()).removeView(mNewSessionButton);
             newSessionParent.addView(mNewSessionButton);
         }
+        RowOrder.apply(mActivity);
         mBottomBar.setVisibility(bottom ? View.VISIBLE : View.GONE);
         mDivider.setVisibility(bottom ? View.GONE : View.VISIBLE);
         // update() allows swipes on the bar with the tabs
@@ -731,7 +736,7 @@ public class TermuxSessionsTabBarController {
             case REACHABLE: return TabBarPopup.DOT_GREEN;
             case UNREACHABLE: return TabBarPopup.DOT_RED;
             case NEEDS_VPN: return TabBarPopup.DOT_AMBER;
-            default: return TabBarPopup.DOT_GREY;
+            default: return ExtraKeysStyle.DISABLED_TEXT_COLOR;
         }
     }
 

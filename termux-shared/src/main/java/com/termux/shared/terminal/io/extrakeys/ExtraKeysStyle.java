@@ -2,7 +2,6 @@ package com.termux.shared.terminal.io.extrakeys;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
@@ -18,15 +17,13 @@ import java.util.Arrays;
  */
 public final class ExtraKeysStyle {
 
-    /** Background of the panel behind the keys, always black. */
-    public static final int PANEL_COLOR = 0xFF000000;
+    /** Background of the panel behind the keys. */
+    public static int PANEL_COLOR;
 
     /** Fill of a key at rest. */
     public static int KEY_COLOR;
     /** Fill of a key while pressed. */
     public static int KEY_PRESSED_COLOR;
-    /** Fill of a group of rows inside a panel. */
-    public static int GROUP_COLOR;
     /** Outline of panels and inputs. */
     public static int BORDER_COLOR;
     /** Lines between the rows of a group. */
@@ -43,11 +40,15 @@ public final class ExtraKeysStyle {
     public static int KEY_TEXT_COLOR;
     /** Dimmed label color, for swipe-up hints and inactive tabs. */
     public static int KEY_HINT_TEXT_COLOR;
+    /** Switches and checkboxes that are off. */
+    public static int CONTROL_COLOR;
+    /** Hints in empty fields, and status dots of things that are off. */
+    public static int DISABLED_TEXT_COLOR;
 
     /** Colors without a wallpaper palette, in the order of {@link #apply}. */
     private static final int[] DEFAULT_COLORS = {
-        0xFF16161A, 0xFF2C2C33, 0xFF101013, 0xFF26262C, 0xFF1E1E23,
-        0xFF80DEEA, 0xFF0E0E10, 0xFF1F4A50, 0xFF80DEEA, 0xFFECECEC, 0xFF9A9AA2};
+        0xFF000000, 0xFF16161A, 0xFF2C2C33, 0xFF26262C, 0xFF26262C,
+        0xFF80DEEA, 0xFF0E0E10, 0xFF1F4A50, 0xFF80DEEA, 0xFFECECEC, 0xFF9A9AA2, 0xFF8A8A92, 0xFF6E6E78};
 
     private static int[] sColors;
 
@@ -71,9 +72,9 @@ public final class ExtraKeysStyle {
 
     private static void apply(int[] colors) {
         sColors = colors;
-        KEY_COLOR = colors[0];
-        KEY_PRESSED_COLOR = colors[1];
-        GROUP_COLOR = colors[2];
+        PANEL_COLOR = colors[0];
+        KEY_COLOR = colors[1];
+        KEY_PRESSED_COLOR = colors[2];
         BORDER_COLOR = colors[3];
         DIVIDER_COLOR = colors[4];
         ACCENT_COLOR = colors[5];
@@ -82,6 +83,8 @@ public final class ExtraKeysStyle {
         ON_SOFT_ACCENT_TEXT_COLOR = colors[8];
         KEY_TEXT_COLOR = colors[9];
         KEY_HINT_TEXT_COLOR = colors[10];
+        CONTROL_COLOR = colors[11];
+        DISABLED_TEXT_COLOR = colors[12];
     }
 
     /**
@@ -91,8 +94,25 @@ public final class ExtraKeysStyle {
      * @return Whether any color changed.
      */
     public static boolean loadColors(Context context) {
+        return setColors(wallpaperOrDefaultColors(context));
+    }
+
+    /** The colors for this wallpaper in the order of {@link #apply}, or the default ones before Android 12. */
+    public static int[] wallpaperOrDefaultColors(Context context) {
         int[] colors = Build.VERSION.SDK_INT >= 31 ? wallpaperColors(context) : null;
-        if (colors == null) colors = DEFAULT_COLORS;
+        return colors != null ? colors : defaultColors();
+    }
+
+    public static int[] defaultColors() {
+        return DEFAULT_COLORS.clone();
+    }
+
+    /**
+     * Use these colors, in the order of {@link #apply}, like a theme's.
+     *
+     * @return Whether any color changed.
+     */
+    public static boolean setColors(int[] colors) {
         if (Arrays.equals(colors, sColors)) return false;
         apply(colors);
         return true;
@@ -101,8 +121,8 @@ public final class ExtraKeysStyle {
     /** The palette's colors in the order of {@link #apply}, or {@code null} if any is missing. */
     private static int[] wallpaperColors(Context context) {
         // The compile SDK predates these resources, so they are looked up by name
-        String[] names = {"neutral1_900", "neutral1_800", "neutral1_900", "neutral1_800", "neutral1_800",
-            "accent1_200", "accent1_800", "accent2_700", "accent2_100", "neutral1_100", "neutral2_400"};
+        String[] names = {"neutral1_1000", "neutral1_900", "neutral1_800", "neutral1_800", "neutral1_800",
+            "accent1_200", "accent1_800", "accent2_700", "accent2_100", "neutral1_100", "neutral2_400", "neutral2_400", "neutral2_500"};
         int[] colors = new int[names.length];
         try {
             for (int i = 0; i < names.length; i++) {
@@ -113,15 +133,9 @@ public final class ExtraKeysStyle {
         } catch (Exception e) {
             return null;
         }
-        colors[2] = onBlack(colors[2], 0.6f);
-        colors[4] = onBlack(colors[4], 0.6f);
+        // Pure black behind the keys, whatever the palette's darkest color is
+        colors[0] = 0xFF000000;
         return colors;
-    }
-
-    /** {@code color} at {@code amount} opacity over black, as an opaque color. */
-    private static int onBlack(int color, float amount) {
-        return Color.rgb(Math.round(Color.red(color) * amount), Math.round(Color.green(color) * amount),
-            Math.round(Color.blue(color) * amount));
     }
 
     /** {@code color} with its alpha replaced, from 0 to 255. */

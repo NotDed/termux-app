@@ -28,7 +28,6 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ListView;
-import android.widget.RelativeLayout;
 
 import com.termux.R;
 import com.termux.app.terminal.TermuxActivityRootView;
@@ -201,8 +200,8 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
         super.onCreate(savedInstanceState);
 
-        // Wallpaper colors for the keys and the tab bar, before their views are made
-        ExtraKeysStyle.loadColors(this);
+        // The theme's colors for the keys and the tab bar, before their views are made
+        com.termux.app.terminal.Themes.load(this);
 
         setContentView(R.layout.activity_termux);
 
@@ -278,10 +277,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         mIsVisible = true;
 
         // The wallpaper may have changed while Termux was in the background
-        if (ExtraKeysStyle.loadColors(this)) {
-            reloadStyling();
-            if (mTermuxSessionsTabBarController != null) mTermuxSessionsTabBarController.restyle();
-        }
+        if (com.termux.app.terminal.Themes.load(this)) redraw();
 
         if (mTermuxTerminalSessionClient != null)
             mTermuxTerminalSessionClient.onStart();
@@ -471,10 +467,10 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
     }
 
     private void setMargins() {
-        RelativeLayout relativeLayout = findViewById(R.id.activity_termux_root_relative_layout);
+        View content = findViewById(R.id.activity_termux_root_relative_layout);
         int marginHorizontal = mProperties.getTerminalMarginHorizontal();
         int marginVertical = mProperties.getTerminalMarginVertical();
-        ViewUtils.setLayoutMarginsInDp(relativeLayout, marginHorizontal, marginVertical, marginHorizontal, marginVertical);
+        ViewUtils.setLayoutMarginsInDp(content, marginHorizontal, marginVertical, marginHorizontal, marginVertical);
     }
 
 
@@ -576,6 +572,17 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
             mProperties.getInternalPropertyValue(com.termux.shared.settings.properties.TermuxPropertyConstants.KEY_EXTRA_KEYS_STYLE, true);
         return style instanceof String ? (String) style
             : com.termux.shared.settings.properties.TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS_STYLE;
+    }
+
+    /** Use the theme that was just chosen, for the keys, the panels and the terminal. */
+    public void applyTheme() {
+        com.termux.app.terminal.Themes.load(this);
+        redraw();
+    }
+
+    private void redraw() {
+        reloadStyling();
+        if (mTermuxSessionsTabBarController != null) mTermuxSessionsTabBarController.restyle();
     }
 
     /** Reload termux.properties and restyle, like termux-reload-settings. */

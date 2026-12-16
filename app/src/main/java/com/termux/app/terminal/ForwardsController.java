@@ -219,7 +219,7 @@ public class ForwardsController {
         switch (state) {
             case ON: return TabBarPopup.DOT_GREEN;
             case STARTING: return TabBarPopup.DOT_AMBER;
-            default: return TabBarPopup.DOT_GREY;
+            default: return ExtraKeysStyle.DISABLED_TEXT_COLOR;
         }
     }
 

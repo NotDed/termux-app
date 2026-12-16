@@ -41,7 +41,7 @@ public final class TabBarFeatures {
 
     private TabBarFeatures() {}
 
-    private static SharedPreferences prefs(Context context) {
+    static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
@@ -56,6 +56,16 @@ public final class TabBarFeatures {
     /** Show the features panel. {@code onChanged} runs after every change. */
     public static void showDialog(Context context, Runnable onChanged) {
         TabBarPopup panel = new TabBarPopup(context, context.getString(R.string.title_tabbar_features));
+
+        if (context instanceof com.termux.app.TermuxActivity) {
+            com.termux.app.TermuxActivity activity = (com.termux.app.TermuxActivity) context;
+            Runnable reopen = () -> showDialog(context, onChanged);
+            panel.addHeader(context.getString(R.string.feature_group_look));
+            panel.addLinkRow(R.drawable.ic_tb_theme, context.getString(R.string.title_theme), Themes.currentName(context),
+                () -> panel.navigate(reopen, () -> Themes.showPanel(activity)));
+            panel.addLinkRow(R.drawable.ic_tb_tools, context.getString(R.string.title_rows), context.getString(R.string.msg_rows_desc),
+                () -> panel.navigate(reopen, () -> RowOrder.showPanel(activity)));
+        }
 
         panel.addHeader(context.getString(R.string.feature_group_on_bar));
         TabBarPopup.Row[] shortcuts = new TabBarPopup.Row[4];
