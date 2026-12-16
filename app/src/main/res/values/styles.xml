@@ -44,6 +44,16 @@
     </style>
 
 
+    <!-- Tab bar panels animate in from code, so only their exits are window animations -->
+    <style name="TabBarPopupAnimation">
+        <item name="android:windowExitAnimation">@anim/tab_bar_popup_exit</item>
+    </style>
+
+    <style name="TabBarSheetAnimation">
+        <item name="android:windowExitAnimation">@anim/tab_bar_sheet_exit</item>
+    </style>
+
+
     <style name="TermuxAlertDialogStyle" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <!-- Seen in buttons on alert dialog: -->
         <item name="android:colorAccent">#212121</item>

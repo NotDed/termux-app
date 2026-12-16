@@ -469,7 +469,7 @@ final class ExtraKeysEditor {
         input.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
         input.setHintTextColor(0xFF6E6E78);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        input.setBackground(round(TabBarPopup.GROUP_COLOR, 10, 0));
+        input.setBackground(round(ExtraKeysStyle.GROUP_COLOR, 10, 0));
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
         line.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView ask = button(mActivity.getString(R.string.action_ai_ask), true);
@@ -547,7 +547,7 @@ final class ExtraKeysEditor {
         view.setTypeface(null, Typeface.BOLD);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(14), dp(10), dp(14), dp(10));
-        view.setBackground(round(primary ? ExtraKeysStyle.ACCENT_COLOR : TabBarPopup.GROUP_COLOR, 10, 0));
+        view.setBackground(round(primary ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.GROUP_COLOR, 10, 0));
         return view;
     }
 

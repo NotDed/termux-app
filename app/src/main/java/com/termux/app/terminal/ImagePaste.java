@@ -78,21 +78,21 @@ public final class ImagePaste {
         sTargetHandle = session.mHandle;
 
         boolean hasImage = clipboardImageUris(activity).size() > 0;
-        TabBarPopup.Row clip = popup.addLinkRow(activity.getString(R.string.action_paste_image_clipboard),
+        TabBarPopup.Row clip = popup.addLinkRow(R.drawable.ic_tb_clipboard, activity.getString(R.string.action_paste_image_clipboard),
             activity.getString(hasImage ? R.string.msg_paste_image_clipboard_yes : R.string.msg_paste_image_clipboard_no), () -> {
                 popup.dismiss();
                 paste(activity, clipboardImageUris(activity));
             });
         clip.setEnabled(hasImage);
-        popup.addLinkRow(activity.getString(R.string.action_paste_image_gallery), null, () -> {
+        popup.addLinkRow(R.drawable.ic_tb_image, activity.getString(R.string.action_paste_image_gallery), null, () -> {
             popup.dismiss();
             pickFromGallery(activity);
         });
-        popup.addLinkRow(activity.getString(R.string.action_paste_image_camera), null, () -> {
+        popup.addLinkRow(R.drawable.ic_tb_camera, activity.getString(R.string.action_paste_image_camera), null, () -> {
             popup.dismiss();
             takePhoto(activity);
         });
-        popup.addLinkRow(activity.getString(R.string.action_attach_document), activity.getString(R.string.msg_attach_document), () -> {
+        popup.addLinkRow(R.drawable.ic_tb_document, activity.getString(R.string.action_attach_document), activity.getString(R.string.msg_attach_document), () -> {
             popup.dismiss();
             pickFiles(activity);
         });

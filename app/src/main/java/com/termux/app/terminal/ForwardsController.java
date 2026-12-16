@@ -239,7 +239,7 @@ public class ForwardsController {
             createExample();
             mOpenEditor.run();
         };
-        mPopup.addHeaderAction("✎", edit);
+        mPopup.addHeaderAction(R.drawable.ic_tb_edit, mActivity.getString(R.string.action_edit_file, DISPLAY_PATH), edit);
         mPopup.setOnDismiss(() -> { if (mPopup == popup) mPopup = null; });
 
         if (forwards.isEmpty()) {

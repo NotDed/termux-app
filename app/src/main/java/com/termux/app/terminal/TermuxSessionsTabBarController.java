@@ -1,12 +1,12 @@
 package com.termux.app.terminal;
 
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -56,7 +57,7 @@ public class TermuxSessionsTabBarController {
     private final View mBarRoot;
     private final LinearLayout mTabsContainer;
     private final HorizontalScrollView mTabsScroll;
-    private final TextView mToolsButton;
+    private final View mToolsButton;
     private TabBarPopup mToolsSheet;
     /** Commands of Claude accounts that don't ring the terminal bell yet, so their prompts can't set red dots. */
     private List<String> mClaudeWithoutBell = new java.util.ArrayList<>();
@@ -69,6 +70,7 @@ public class TermuxSessionsTabBarController {
     private final TextView mClaudeUsageButton;
     private final View mSshButton;
     private final View mPasteImageButton;
+    private final View mNewSessionButton;
 
     private final Runnable mSaveRunnable = this::saveSessions;
 
@@ -110,32 +112,43 @@ public class TermuxSessionsTabBarController {
         });
 
         mSshButton = barRoot.findViewById(R.id.ssh_hosts_tab_button);
-        styleKey(mSshButton);
         mSshButton.setOnClickListener(this::showSshHostsPopup);
 
         mPasteImageButton = barRoot.findViewById(R.id.paste_image_tab_button);
-        styleKey(mPasteImageButton);
         mPasteImageButton.setOnClickListener(v -> ImagePaste.showPopup(mActivity, v));
 
-        View newSessionButton = barRoot.findViewById(R.id.new_session_tab_button);
-        styleKey(newSessionButton);
-        newSessionButton.setOnClickListener(v -> {
+        mNewSessionButton = barRoot.findViewById(R.id.new_session_tab_button);
+        mNewSessionButton.setOnClickListener(v -> {
             TermuxTerminalSessionClient client = mActivity.getTermuxTerminalSessionClient();
             if (client != null) client.addNewSession(false, null);
         });
-        newSessionButton.setOnLongClickListener(v -> {
+        mNewSessionButton.setOnLongClickListener(v -> {
             showNewSessionMenu(v);
             return true;
         });
 
         mToolsButton.setOnClickListener(v -> showToolsSheet());
-        updateToolsKey();
 
-        applyFeatures();
+        restyle();
     }
 
-    private void styleKey(View key) {
-        key.setBackground(ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0));
+    private void styleKey(View key, Drawable background) {
+        key.setBackground(ExtraKeysStyle.keyRipple(mActivity, background, ExtraKeysStyle.KEY_TEXT_COLOR));
+        if (key instanceof ImageView)
+            ((ImageView) key).setImageTintList(ColorStateList.valueOf(ExtraKeysStyle.KEY_TEXT_COLOR));
+    }
+
+    private Drawable keycap() {
+        return ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0);
+    }
+
+    /** Draw everything with the current {@link ExtraKeysStyle} colors. */
+    public void restyle() {
+        styleKey(mSshButton, keycap());
+        styleKey(mPasteImageButton, keycap());
+        styleKey(mNewSessionButton, keycap());
+        mClaudeUsageController.applyButton();
+        applyFeatures();
     }
 
     /** Show or hide keys according to the enabled features and redraw the tabs. */
@@ -169,9 +182,9 @@ public class TermuxSessionsTabBarController {
         else if ((vpn && vpnState == VpnToggleController.State.ON) || (forwards && mForwardsController.getActiveCount() > 0))
             dotColor = ExtraKeysStyle.ACCENT_COLOR;
 
-        Drawable key = ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0);
-        if (dotColor == 0 || Build.VERSION.SDK_INT < 23) {
-            mToolsButton.setBackground(key);
+        Drawable key = keycap();
+        if (dotColor == 0) {
+            styleKey(mToolsButton, key);
             return;
         }
         GradientDrawable dot = new GradientDrawable();
@@ -184,10 +197,9 @@ public class TermuxSessionsTabBarController {
         layers.setLayerGravity(1, Gravity.TOP | Gravity.END);
         layers.setLayerSize(1, size, size);
         layers.setLayerInset(1, 0, top, end, 0);
-        mToolsButton.setBackground(layers);
+        styleKey(mToolsButton, layers);
     }
 
-    /** The sheet behind the tools key: VPN, port forwards, snippets and settings. */
     /** Open or close the tools sheet, for the DRAWER extra key and Ctrl+Alt+arrows that used to open the drawer. */
     public void toggleToolsSheet() {
         if (isToolsSheetShowing()) mToolsSheet.dismiss();
@@ -201,11 +213,11 @@ public class TermuxSessionsTabBarController {
     /** Long-press + : a named session, or a failsafe one for when the shell setup won't start. */
     private void showNewSessionMenu(View anchor) {
         TabBarPopup menu = new TabBarPopup(mActivity, mActivity.getString(R.string.action_new_session));
-        menu.addLinkRow(mActivity.getString(R.string.action_new_named_session), null, () -> {
+        menu.addLinkRow(R.drawable.ic_tb_add, mActivity.getString(R.string.action_new_named_session), null, () -> {
             menu.dismiss();
             showNewNamedSession();
         });
-        menu.addLinkRow(mActivity.getString(R.string.action_failsafe_session), mActivity.getString(R.string.msg_failsafe_desc), () -> {
+        menu.addLinkRow(R.drawable.ic_tb_terminal, mActivity.getString(R.string.action_failsafe_session), mActivity.getString(R.string.msg_failsafe_desc), () -> {
             menu.dismiss();
             TermuxTerminalSessionClient client = mActivity.getTermuxTerminalSessionClient();
             if (client != null) client.addNewSession(true, "Failsafe");
@@ -236,12 +248,14 @@ public class TermuxSessionsTabBarController {
         panel.showCentered(true, holder[0]);
     }
 
+    /** The sheet behind the tools key: tiles for the everyday tools, then a list of settings. */
     private void showToolsSheet() {
-        TabBarPopup sheet = new TabBarPopup(mActivity, mActivity.getString(R.string.title_tools));
+        TabBarPopup sheet = new TabBarPopup(mActivity, null);
         mToolsSheet = sheet;
         sheet.setOnDismiss(() -> { if (mToolsSheet == sheet) mToolsSheet = null; });
         fillToolsSheet(sheet);
-        sheet.show(mToolsButton);
+        sheet.setOnSheetResize(this::refreshTools);
+        sheet.showSheet(mToolsButton);
         checkClaudeBell();
     }
 
@@ -253,6 +267,7 @@ public class TermuxSessionsTabBarController {
                 if (!ringsBell(account)) missing.add(account.command());
             }
             mHandler.post(() -> {
+                if (missing.equals(mClaudeWithoutBell)) return;
                 mClaudeWithoutBell = missing;
                 refreshTools();
             });
@@ -294,88 +309,79 @@ public class TermuxSessionsTabBarController {
     }
 
     private void fillToolsSheet(TabBarPopup sheet) {
+        List<TabBarPopup.Tile> tiles = new java.util.ArrayList<>();
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.VPN)) {
             VpnToggleController.State state = mVpnToggleController.getState();
-            TabBarPopup.Row vpnRow = sheet.addSwitchRow(mActivity.getString(R.string.feature_vpn),
-                mVpnToggleController.getStatusText(), true, state != VpnToggleController.State.OFF, checked -> {
+            boolean connecting = state == VpnToggleController.State.CONNECTING;
+            tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_vpn, mActivity.getString(R.string.feature_vpn),
+                mActivity.getString(connecting ? R.string.tile_vpn_connecting
+                    : state == VpnToggleController.State.ON ? R.string.tile_vpn_on : R.string.tile_off), () -> {
                     sheet.dismiss();
                     mVpnToggleController.toggle();
-                });
-            vpnRow.setDotColor(state == VpnToggleController.State.ON ? TabBarPopup.DOT_GREEN
-                : state == VpnToggleController.State.CONNECTING ? TabBarPopup.DOT_AMBER : TabBarPopup.DOT_GREY);
+                }).toggle().on(state == VpnToggleController.State.ON).dot(connecting ? TabBarPopup.DOT_AMBER : 0));
         }
 
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.FORWARDS)) {
             int active = mForwardsController.getActiveCount();
-            String subtitle = mForwardsController.hasPendingFailure() ? mActivity.getString(R.string.msg_tools_forwards_failed)
-                : active > 0 ? mActivity.getResources().getQuantityString(R.plurals.msg_tools_forwards_active, active, active)
-                : mActivity.getString(R.string.msg_tools_forwards_none);
-            sheet.addLinkRow(mActivity.getString(R.string.feature_forwards), subtitle, () -> {
-                sheet.dismiss();
-                mForwardsController.open();
-            });
+            boolean failed = mForwardsController.hasPendingFailure();
+            tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_forwards, mActivity.getString(R.string.tile_forwards),
+                failed ? mActivity.getString(R.string.tile_forwards_failed)
+                    : active > 0 ? mActivity.getResources().getQuantityString(R.plurals.msg_tools_forwards_active, active, active)
+                    : mActivity.getString(R.string.tile_off), () -> {
+                    sheet.dismiss();
+                    mForwardsController.open();
+                }).on(active > 0).dot(failed ? TabBarPopup.DOT_RED : 0));
         }
 
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.SNIPPETS)) {
-            sheet.addLinkRow(mActivity.getString(R.string.feature_snippets), mActivity.getString(R.string.msg_tools_snippets), () -> {
+            tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_snippets, mActivity.getString(R.string.feature_snippets), null, () -> {
                 sheet.dismiss();
                 showSnippetsPopup(mToolsButton);
-            });
+            }));
         }
 
         if (ClaudeAiPanels.isEnabled(mActivity)) {
-            sheet.addLinkRow(mActivity.getString(R.string.action_ai_command), mActivity.getString(R.string.msg_ai_command_desc), () -> {
+            tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_ai, mActivity.getString(R.string.tile_ask_ai), null, () -> {
                 sheet.dismiss();
                 ClaudeAiPanels.command(mActivity, mActivity.getCurrentSession());
-            });
+            }));
         }
 
-        sheet.addLinkRow(mActivity.getString(R.string.title_tab_emojis), mActivity.getString(R.string.msg_tools_tab_emojis), () -> {
+        tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_keyboard, mActivity.getString(R.string.tile_keyboard), null, () -> {
             sheet.dismiss();
-            showTabEmojisList();
-        });
+            TermuxTerminalViewClient viewClient = mActivity.getTermuxTerminalViewClient();
+            if (viewClient != null) viewClient.onToggleSoftKeyboardRequest();
+        }));
+
+        boolean extraKeys = mActivity.isTerminalToolbarShown();
+        tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_extra_keys, mActivity.getString(R.string.action_tools_extra_keys),
+            mActivity.getString(extraKeys ? R.string.tile_on : R.string.tile_off), () -> {
+                mActivity.toggleTerminalToolbar();
+                refreshTools();
+            }).toggle().on(extraKeys));
+        sheet.addTiles(tiles);
 
         if (!mClaudeWithoutBell.isEmpty()) {
-            TabBarPopup.Row bell = sheet.addLinkRow(mActivity.getString(R.string.title_claude_bell),
+            sheet.addLinkRow(R.drawable.ic_tb_bell, mActivity.getString(R.string.title_claude_bell),
                 mActivity.getString(R.string.msg_tools_claude_bell, TextUtils.join(", ", mClaudeWithoutBell)), () -> {
                     sheet.dismiss();
                     showClaudeBellHelp();
                 });
         }
+        addToolsLink(sheet, R.drawable.ic_tb_emoji, R.string.title_tab_emojis, this::showTabEmojisList);
+        addToolsLink(sheet, R.drawable.ic_tb_edit, R.string.action_edit_extra_keys, () -> ExtraKeysEditor.show(mActivity));
+        addToolsLink(sheet, R.drawable.ic_tb_share, R.string.action_settings_export_row, () -> SettingsTransfer.showExport(mActivity));
+        addToolsLink(sheet, R.drawable.ic_tb_import, R.string.action_settings_import_row, () -> SettingsTransfer.startImport(mActivity));
+        addToolsLink(sheet, R.drawable.ic_tb_terminal, R.string.action_termux_settings, () ->
+            mActivity.startActivity(new android.content.Intent(mActivity, com.termux.app.activities.SettingsActivity.class)));
+        addToolsLink(sheet, R.drawable.ic_tb_settings, R.string.action_tabbar_settings, () ->
+            TabBarFeatures.showDialog(mActivity, this::applyFeatures));
+    }
 
-        sheet.addLinkRow(mActivity.getString(R.string.action_tools_keyboard), mActivity.getString(R.string.msg_tools_keyboard), () -> {
+    private void addToolsLink(TabBarPopup sheet, int icon, int label, Runnable open) {
+        sheet.addLinkRow(icon, mActivity.getString(label), null, () -> {
             sheet.dismiss();
-            TermuxTerminalViewClient viewClient = mActivity.getTermuxTerminalViewClient();
-            if (viewClient != null) viewClient.onToggleSoftKeyboardRequest();
-        });
-
-        sheet.addSwitchRow(mActivity.getString(R.string.action_tools_extra_keys), mActivity.getString(R.string.msg_tools_extra_keys),
-            false, mActivity.isTerminalToolbarShown(), checked -> {
-                if (checked != mActivity.isTerminalToolbarShown()) mActivity.toggleTerminalToolbar();
-            });
-
-        sheet.addLinkRow(mActivity.getString(R.string.action_edit_extra_keys), mActivity.getString(R.string.msg_edit_extra_keys), () -> {
-            sheet.dismiss();
-            ExtraKeysEditor.show(mActivity);
-        });
-
-        sheet.addLinkRow(mActivity.getString(R.string.action_termux_settings), mActivity.getString(R.string.msg_termux_settings), () -> {
-            sheet.dismiss();
-            mActivity.startActivity(new android.content.Intent(mActivity, com.termux.app.activities.SettingsActivity.class));
-        });
-
-        sheet.addLinkRow(mActivity.getString(R.string.action_tabbar_settings), mActivity.getString(R.string.msg_tools_settings), () -> {
-            sheet.dismiss();
-            TabBarFeatures.showDialog(mActivity, this::applyFeatures);
-        });
-
-        sheet.addLinkRow(mActivity.getString(R.string.action_settings_export_row), mActivity.getString(R.string.msg_settings_export_row), () -> {
-            sheet.dismiss();
-            SettingsTransfer.showExport(mActivity);
-        });
-        sheet.addLinkRow(mActivity.getString(R.string.action_settings_import_row), mActivity.getString(R.string.msg_settings_import_row), () -> {
-            sheet.dismiss();
-            SettingsTransfer.startImport(mActivity);
+            open.run();
         });
     }
 
@@ -424,7 +430,8 @@ public class TermuxSessionsTabBarController {
             tab.setText(emoji != null ? emoji : getTabTitle(i, session));
 
             boolean isCurrent = session == current;
-            tab.setBackground(getTabBackground(isCurrent, SessionAttention.has(session)));
+            tab.setBackground(ExtraKeysStyle.keyRipple(mActivity, getTabBackground(isCurrent, SessionAttention.has(session)),
+                ExtraKeysStyle.KEY_TEXT_COLOR));
             tab.setTypeface(null, isCurrent ? Typeface.BOLD : Typeface.NORMAL);
 
             boolean running = session.isRunning();
@@ -433,8 +440,7 @@ public class TermuxSessionsTabBarController {
             else
                 tab.setPaintFlags(tab.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
 
-            // On black, the current tab is just an accent outline with accent text
-            int textColor = isCurrent ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_HINT_TEXT_COLOR;
+            int textColor = isCurrent ? ExtraKeysStyle.ON_SOFT_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_HINT_TEXT_COLOR;
             if (!running && session.getExitStatus() != 0) textColor = Color.RED;
             tab.setTextColor(textColor);
 
@@ -473,13 +479,12 @@ public class TermuxSessionsTabBarController {
     }
 
     /**
-     * A tab's background: the current tab is only an accent outline on black, the others a dim
-     * keycap, plus a red dot in the top corner when the session needs attention.
+     * A tab's background: a keycap filled with the soft accent for the current tab, dim for the others, plus a red dot in the top corner when the session needs attention.
      */
     private Drawable getTabBackground(boolean isCurrent, boolean attention) {
-        Drawable key = isCurrent ? outlineKey(ExtraKeysStyle.ACCENT_COLOR)
-            : ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0);
-        if (!attention || Build.VERSION.SDK_INT < 23) return key;
+        Drawable key = ExtraKeysStyle.keyBackground(mActivity,
+            isCurrent ? ExtraKeysStyle.SOFT_ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, 0);
+        if (!attention) return key;
 
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
@@ -492,17 +497,6 @@ public class TermuxSessionsTabBarController {
         layers.setLayerSize(1, size, size);
         layers.setLayerInset(1, 0, top, end, 0);
         return layers;
-    }
-
-    /** A keycap with no fill and a 1.5dp outline, so only the outline lights up on OLED. */
-    private Drawable outlineKey(int color) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0);
-        shape.setCornerRadius(ExtraKeysStyle.dp(mActivity, ExtraKeysStyle.CORNER_RADIUS_DP));
-        shape.setStroke(Math.max(1, Math.round(ExtraKeysStyle.dp(mActivity, 1.5f))), color);
-        int h = ExtraKeysStyle.insetHorizontalPx(mActivity);
-        int v = ExtraKeysStyle.insetVerticalPx(mActivity);
-        return new android.graphics.drawable.InsetDrawable(shape, h, v, h, v);
     }
 
     /**
@@ -592,7 +586,7 @@ public class TermuxSessionsTabBarController {
     private void showSshHostsPopup(View anchor) {
         List<SshConfigHosts.HostEntry> hosts = SshConfigHosts.read();
         TabBarPopup popup = new TabBarPopup(mActivity, mActivity.getString(R.string.title_ssh_hosts));
-        popup.addHeaderAction("✎", () -> {
+        popup.addHeaderAction(R.drawable.ic_tb_edit, mActivity.getString(R.string.action_edit_file, "~/.ssh/config"), () -> {
             popup.dismiss();
             openEditor("ssh config", TermuxConstants.TERMUX_HOME_DIR_PATH + "/.ssh/config");
         });
@@ -671,7 +665,7 @@ public class TermuxSessionsTabBarController {
             Snippets.createExample();
             openEditor("snippets", Snippets.PATH);
         };
-        popup.addHeaderAction("✎", edit);
+        popup.addHeaderAction(R.drawable.ic_tb_edit, mActivity.getString(R.string.action_edit_file, Snippets.DISPLAY_PATH), edit);
 
         if (snippets.isEmpty()) {
             popup.addMessage(TabBarPopup.Kind.INFO, mActivity.getString(R.string.msg_snippets_empty),
@@ -700,7 +694,7 @@ public class TermuxSessionsTabBarController {
         TabBarPopup popup = new TabBarPopup(mActivity, getTabTitle(index, session));
         SessionMeta tabMeta = SessionMeta.get(session);
         String tabEmoji = tabMeta != null ? TabEmojis.getHost(mActivity, tabMeta.host) : TabEmojis.getDefault(mActivity);
-        popup.addLinkRow((tabEmoji != null ? tabEmoji + "  " : "") + mActivity.getString(R.string.action_tab_emoji),
+        popup.addLinkRow(R.drawable.ic_tb_emoji, (tabEmoji != null ? tabEmoji + "  " : "") + mActivity.getString(R.string.action_tab_emoji),
             tabMeta != null ? mActivity.getString(R.string.msg_emoji_menu_host, tabMeta.host)
                 : mActivity.getString(R.string.msg_emoji_menu_local), () -> {
                 popup.dismiss();
@@ -708,31 +702,31 @@ public class TermuxSessionsTabBarController {
                 else showDefaultEmojiPicker();
             });
         if (ClaudeAiPanels.isEnabled(mActivity)) {
-            popup.addLinkRow(mActivity.getString(R.string.action_ai_explain), mActivity.getString(R.string.msg_ai_explain_desc), () -> {
+            popup.addLinkRow(R.drawable.ic_tb_ai, mActivity.getString(R.string.action_ai_explain), mActivity.getString(R.string.msg_ai_explain_desc), () -> {
                 popup.dismiss();
                 ClaudeAiPanels.explain(mActivity, session);
             });
             int saved = AiHistory.list(mActivity, session).size();
             if (saved > 0) {
-                popup.addLinkRow(mActivity.getString(R.string.action_ai_history, saved), mActivity.getString(R.string.msg_ai_history_desc), () -> {
+                popup.addLinkRow(R.drawable.ic_tb_document, mActivity.getString(R.string.action_ai_history, saved), mActivity.getString(R.string.msg_ai_history_desc), () -> {
                     popup.dismiss();
                     ClaudeAiPanels.showHistory(mActivity, session, this::update);
                 });
             }
             if (!SessionMeta.isRenamed(session)) {
-                popup.addLinkRow(mActivity.getString(R.string.action_ai_name), mActivity.getString(R.string.msg_ai_name_desc), () -> {
+                popup.addLinkRow(R.drawable.ic_tb_ai, mActivity.getString(R.string.action_ai_name), mActivity.getString(R.string.msg_ai_name_desc), () -> {
                     popup.dismiss();
                     ClaudeAiPanels.name(mActivity, session, this::update);
                 });
             }
         }
-        popup.addLinkRow(mActivity.getString(R.string.action_rename_session), null, () -> {
+        popup.addLinkRow(R.drawable.ic_tb_edit, mActivity.getString(R.string.action_rename_session), null, () -> {
             popup.dismiss();
             showRename(session);
         });
         SessionMeta meta = SessionMeta.get(session);
         if (meta != null) {
-            popup.addLinkRow(mActivity.getString(R.string.action_reconnect), mActivity.getString(R.string.msg_reconnect_desc), () -> {
+            popup.addLinkRow(R.drawable.ic_tb_refresh, mActivity.getString(R.string.action_reconnect), mActivity.getString(R.string.msg_reconnect_desc), () -> {
                 popup.dismiss();
                 TermuxTerminalSessionClient client = mActivity.getTermuxTerminalSessionClient();
                 if (client == null) return;
@@ -740,7 +734,7 @@ public class TermuxSessionsTabBarController {
                 closeSession(session);
             });
         }
-        popup.addLinkRow(mActivity.getString(R.string.action_close_session), null, () -> {
+        popup.addLinkRow(R.drawable.ic_tb_close, mActivity.getString(R.string.action_close_session), null, () -> {
             if (!session.isRunning()) {
                 popup.dismiss();
                 closeSession(session);

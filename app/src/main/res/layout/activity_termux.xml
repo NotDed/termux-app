@@ -126,17 +126,13 @@
                         android:layout_height="match_parent"
                         android:orientation="horizontal" />
 
-                    <TextView
+                    <ImageView
                         android:id="@+id/new_session_tab_button"
                         android:layout_width="36dp"
                         android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:text="+"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="18sp"
-                        android:maxLines="1"
-                        android:contentDescription="@string/action_new_session_tab"
-                        tools:ignore="HardcodedText" />
+                        android:scaleType="center"
+                        android:src="@drawable/ic_tb_add"
+                        android:contentDescription="@string/action_new_session_tab" />
 
                 </LinearLayout>
 
@@ -154,7 +150,6 @@
                 android:layout_width="40dp"
                 android:layout_height="match_parent"
                 android:gravity="center"
-                android:text="✳"
                 android:textColor="#FFECECEC"
                 android:textSize="12sp"
                 android:lineSpacingMultiplier="0.9"
@@ -162,41 +157,29 @@
                 android:contentDescription="@string/action_claude_usage"
                 tools:ignore="HardcodedText" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/ssh_hosts_tab_button"
                 android:layout_width="36dp"
                 android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="ssh"
-                android:textColor="#FFECECEC"
-                android:textSize="12sp"
-                android:maxLines="1"
-                android:contentDescription="@string/action_ssh_hosts"
-                tools:ignore="HardcodedText" />
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_ssh"
+                android:contentDescription="@string/action_ssh_hosts" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/paste_image_tab_button"
                 android:layout_width="36dp"
                 android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="📎"
-                android:textColor="#FFECECEC"
-                android:textSize="15sp"
-                android:maxLines="1"
-                android:contentDescription="@string/title_paste_image"
-                tools:ignore="HardcodedText" />
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_attach"
+                android:contentDescription="@string/title_paste_image" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/tools_tab_button"
                 android:layout_width="36dp"
                 android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="☰"
-                android:textColor="#FFECECEC"
-                android:textSize="15sp"
-                android:maxLines="1"
-                android:contentDescription="@string/action_tools"
-                tools:ignore="HardcodedText" />
+                android:scaleType="center"
+                android:src="@drawable/ic_tb_tools"
+                android:contentDescription="@string/action_tools" />
 
         </com.termux.app.terminal.TermuxSessionsTabBarView>
 

@@ -68,7 +68,7 @@ public class ClaudeUsageController {
     private boolean mFetching;
     private long mLastAttemptAt;
     private TabBarPopup mPopup;
-    private TextView mRefreshAction;
+    private android.view.View mRefreshAction;
 
     public ClaudeUsageController(TermuxActivity activity, TextView button) {
         mActivity = activity;
@@ -138,7 +138,7 @@ public class ClaudeUsageController {
     }
 
     /** One line per account with a session limit, each colored by its level. */
-    private void applyButton() {
+    void applyButton() {
         SpannableStringBuilder text = new SpannableStringBuilder();
         int lines = 0;
         for (AccountState state : mAccounts.values()) {
@@ -156,19 +156,25 @@ public class ClaudeUsageController {
             mButton.setSingleLine(true);
             mButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             mButton.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
-            mButton.setText("✳");
+            mButton.setText(null);
+            android.graphics.drawable.Drawable icon = mActivity.getDrawable(R.drawable.ic_tb_usage).mutate();
+            icon.setTint(ExtraKeysStyle.KEY_TEXT_COLOR);
+            mButton.setForegroundGravity(android.view.Gravity.CENTER);
+            mButton.setForeground(icon);
         } else {
+            mButton.setForeground(null);
             mButton.setSingleLine(lines == 1);
             if (lines > 1) mButton.setMaxLines(3);
             mButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, lines > 1 ? 10 : 12);
             mButton.setText(text);
         }
-        mButton.setBackground(ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0));
+        mButton.setBackground(ExtraKeysStyle.keyRipple(mActivity,
+            ExtraKeysStyle.keyBackground(mActivity, ExtraKeysStyle.KEY_COLOR, 0), ExtraKeysStyle.KEY_TEXT_COLOR));
     }
 
     private void showPopup() {
         mPopup = new TabBarPopup(mActivity, mActivity.getString(R.string.title_claude_usage));
-        mRefreshAction = mPopup.addHeaderAction("↻", this::fetch);
+        mRefreshAction = mPopup.addHeaderAction(R.drawable.ic_tb_refresh, mActivity.getString(R.string.action_refresh), this::fetch);
         mPopup.setOnDismiss(() -> { mPopup = null; mRefreshAction = null; });
         renderPopup();
         mPopup.show(mButton);

@@ -7,20 +7,25 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
@@ -29,11 +34,12 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import com.termux.R;
 import com.termux.shared.terminal.io.extrakeys.ExtraKeysStyle;
 
 /**
- * The panel used by every tab bar menu: shown above a key ({@link #show(View)}) or as a centered
- * dialog ({@link #showCentered()}). Rows added one after another are drawn as one rounded group
+ * The panel used by every tab bar menu: shown above a key ({@link #show(View)}), as a bottom sheet
+ * ({@link #showSheet(View)}) or as a centered dialog ({@link #showCentered}). Rows added one after another are drawn as one rounded group
  * with dividers; headers, messages, footers and buttons end a group.
  */
 final class TabBarPopup {
@@ -43,9 +49,6 @@ final class TabBarPopup {
     static final int DOT_RED = 0xFFEF5350;
     static final int DOT_AMBER = 0xFFFFC107;
 
-    static final int GROUP_COLOR = 0xFF101013;
-    static final int DIVIDER_COLOR = 0xFF1E1E23;
-    static final int BORDER_COLOR = 0xFF26262C;
 
     enum Kind { INFO, WARN, ERROR }
 
@@ -119,6 +122,42 @@ final class TabBarPopup {
         }
     }
 
+    /** A large button of {@link #addTiles}, like the ones in Quick Settings. */
+    static final class Tile {
+        final int icon;
+        final String label;
+        @Nullable final String status;
+        final Runnable onClick;
+        private boolean mToggle;
+        private boolean mOn;
+        private int mDotColor;
+
+        Tile(int icon, String label, @Nullable String status, Runnable onClick) {
+            this.icon = icon;
+            this.label = label;
+            this.status = status;
+            this.onClick = onClick;
+        }
+
+        /** Light the tile up. */
+        Tile on(boolean on) {
+            mOn = on;
+            return this;
+        }
+
+        /** Tapping switches something on and off, which screen readers then announce. */
+        Tile toggle() {
+            mToggle = true;
+            return this;
+        }
+
+        /** A small status dot, or 0 for none. */
+        Tile dot(int color) {
+            mDotColor = color;
+            return this;
+        }
+    }
+
     /** A tap outside that closes a popup, then reaches its key within this time, must not reopen it. */
     private static final long RETAP_GUARD_MS = 400;
     private static View sLastOutsideAnchor;
@@ -129,9 +168,16 @@ final class TabBarPopup {
     private static final int MIN_WIDTH_DP = 220;
     private static final int MAX_WIDTH_DP = 320;
     private static final int DIALOG_WIDTH_DP = 320;
+    private static final int SHEET_MAX_WIDTH_DP = 640;
+    /** Sheets at least this wide show four tiles in a row instead of two. */
+    private static final int SHEET_WIDE_DP = 560;
+    private static final int ENTER_MS = 150;
+    private static final int SHEET_ENTER_MS = 250;
 
     private final Context mContext;
     private final LinearLayout mRoot;
+    private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
     private final LinearLayout mHeaderActions;
     private final TextView mTitleView;
     private final ScrollView mScroll;
@@ -147,27 +193,30 @@ final class TabBarPopup {
     private int mAnchorCenterX;
     private int mAnchorTop;
     private Runnable mOnDismiss;
+    /** Showing as a bottom sheet, see {@link #showSheet}. */
+    private boolean mSheet;
+    private Runnable mOnSheetResize;
 
     TabBarPopup(Context context, @Nullable String title) {
         mContext = context;
 
-        mRoot = new LinearLayout(context);
+        mRoot = new Root(context);
         mRoot.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable background = new GradientDrawable();
         background.setColor(ExtraKeysStyle.PANEL_COLOR);
-        background.setCornerRadius(dp(12));
-        background.setStroke(Math.max(1, dp(1)), BORDER_COLOR);
+        background.setCornerRadius(dp(24));
+        background.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.BORDER_COLOR);
         mRoot.setBackground(background);
         mRoot.setClipToOutline(true);
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(14), dp(8), dp(6), dp(2));
+        header.setPadding(dp(20), dp(12), dp(10), dp(4));
         mTitleView = new TextView(context);
         mTitleView.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
-        mTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        mTitleView.setTypeface(null, Typeface.BOLD);
+        mTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        mTitleView.setTypeface(MEDIUM);
         mTitleView.setSingleLine(true);
         mTitleView.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(mTitleView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -180,7 +229,7 @@ final class TabBarPopup {
 
         mList = new LinearLayout(context);
         mList.setOrientation(LinearLayout.VERTICAL);
-        mList.setPadding(dp(8), dp(2), dp(8), dp(8));
+        mList.setPadding(dp(12), dp(2), dp(12), dp(12));
         mScroll = new ScrollView(context);
         mScroll.setVerticalScrollBarEnabled(false);
         mScroll.addView(mList);
@@ -200,32 +249,39 @@ final class TabBarPopup {
         mOnDismiss = onDismiss;
     }
 
-    /** Add a small icon button to the title bar, like ✎ or ↻. */
-    TextView addHeaderAction(String glyph, Runnable action) {
-        TextView button = new TextView(mContext);
-        button.setText(glyph);
-        button.setTextColor(ExtraKeysStyle.ACCENT_COLOR);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        button.setGravity(Gravity.CENTER);
-        button.setBackground(pressable(0, dp(8)));
+    /** Add a small icon button to the title bar, like edit or refresh. */
+    View addHeaderAction(int icon, String description, Runnable action) {
+        ImageView button = icon(icon, ExtraKeysStyle.ACCENT_COLOR);
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setContentDescription(description);
+        button.setBackground(pressable(0, dp(20)));
         button.setOnClickListener(v -> action.run());
-        mHeaderActions.addView(button, new LinearLayout.LayoutParams(dp(38), dp(34)));
+        mHeaderActions.addView(button, new LinearLayout.LayoutParams(dp(40), dp(40)));
         ((View) mTitleView.getParent()).setVisibility(View.VISIBLE);
         return button;
     }
 
-    /** A background that is {@code color} (0 for none) and lighter while pressed. */
-    private Drawable pressable(int color, int radius) {
-        StateListDrawable states = new StateListDrawable();
-        GradientDrawable pressed = new GradientDrawable();
-        pressed.setColor(ExtraKeysStyle.KEY_PRESSED_COLOR);
-        pressed.setCornerRadius(radius);
-        states.addState(new int[]{android.R.attr.state_pressed}, pressed);
-        GradientDrawable normal = new GradientDrawable();
-        normal.setColor(color);
-        normal.setCornerRadius(radius);
-        states.addState(new int[]{}, normal);
-        return states;
+    private ImageView icon(int icon, int color) {
+        ImageView view = new ImageView(mContext);
+        view.setImageResource(icon);
+        view.setImageTintList(ColorStateList.valueOf(color));
+        return view;
+    }
+
+    private static GradientDrawable shape(int color, float radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(radius);
+        return shape;
+    }
+
+    /** A background that is {@code color} (0 for none) with a ripple when touched. */
+    private static Drawable pressable(int color, int radius) {
+        return pressable(shape(color, radius), radius, ExtraKeysStyle.KEY_TEXT_COLOR);
+    }
+
+    private static Drawable pressable(Drawable content, int radius, int textColor) {
+        return ExtraKeysStyle.ripple(content, shape(0xFFFFFFFF, radius), textColor);
     }
 
     /** The group to add a row to, starting one with a divider-less first row if needed. */
@@ -233,19 +289,16 @@ final class TabBarPopup {
         if (mGroup == null) {
             mGroup = new LinearLayout(mContext);
             mGroup.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable shape = new GradientDrawable();
-            shape.setColor(GROUP_COLOR);
-            shape.setCornerRadius(dp(10));
-            mGroup.setBackground(shape);
+            mGroup.setBackground(shape(ExtraKeysStyle.GROUP_COLOR, dp(16)));
             mGroup.setClipToOutline(true);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             params.topMargin = dp(6);
             mList.addView(mGroup, params);
         } else {
             View divider = new View(mContext);
-            divider.setBackgroundColor(DIVIDER_COLOR);
+            divider.setBackgroundColor(ExtraKeysStyle.DIVIDER_COLOR);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-            params.leftMargin = dp(12);
+            params.leftMargin = dp(16);
             mGroup.addView(divider, params);
         }
         return mGroup;
@@ -264,14 +317,20 @@ final class TabBarPopup {
     }
 
     /** Build a row with a dot, a label, a subtitle and a trailing view, added to the current group. */
-    private Row buildRow(String label, @Nullable String subtitle, boolean withDot, @Nullable View trailing,
+    private Row buildRow(int icon, String label, @Nullable String subtitle, boolean withDot, @Nullable View trailing,
                          @Nullable CompoundButton toggle, @Nullable Runnable onClick, @Nullable Runnable onLongClick) {
         LinearLayout row = new LinearLayout(mContext);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(48));
-        row.setPadding(dp(12), dp(6), dp(8), dp(6));
+        row.setMinimumHeight(dp(52));
+        row.setPadding(dp(16), dp(8), dp(12), dp(8));
         if (onClick != null || onLongClick != null) row.setBackground(pressable(0, 0));
+
+        if (icon != 0) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(22), dp(22));
+            params.rightMargin = dp(14);
+            row.addView(icon(icon, ExtraKeysStyle.ACCENT_COLOR), params);
+        }
 
         TextView dot = null;
         if (withDot) {
@@ -319,18 +378,9 @@ final class TabBarPopup {
         chip.setGravity(Gravity.CENTER);
         chip.setMinWidth(dp(44));
         chip.setPadding(dp(12), dp(7), dp(12), dp(7));
-        StateListDrawable states = new StateListDrawable();
-        GradientDrawable pressed = new GradientDrawable();
-        pressed.setColor(ExtraKeysStyle.KEY_PRESSED_COLOR);
-        pressed.setCornerRadius(dp(14));
-        pressed.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.ACCENT_COLOR);
-        states.addState(new int[]{android.R.attr.state_pressed}, pressed);
-        GradientDrawable normal = new GradientDrawable();
-        normal.setColor(ExtraKeysStyle.KEY_COLOR);
-        normal.setCornerRadius(dp(14));
-        normal.setStroke(Math.max(1, dp(1)), 0x6680DEEA);
-        states.addState(new int[]{}, normal);
-        chip.setBackground(states);
+        GradientDrawable shape = shape(ExtraKeysStyle.KEY_COLOR, dp(16));
+        shape.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x66));
+        chip.setBackground(pressable(shape, dp(16), ExtraKeysStyle.ACCENT_COLOR));
         if (onClick != null) chip.setOnClickListener(v -> onClick.run());
         return chip;
     }
@@ -344,12 +394,17 @@ final class TabBarPopup {
     Row addRow(String label, @Nullable String subtitle, boolean withDot, @Nullable String chip,
                @Nullable Runnable onClick, @Nullable Runnable onLongClick, @Nullable Runnable onChipClick) {
         View trailing = chip != null ? chip(chip, onChipClick) : null;
-        return buildRow(label, subtitle, withDot, trailing, null, onClick, onLongClick);
+        return buildRow(0, label, subtitle, withDot, trailing, null, onClick, onLongClick);
     }
 
     /** Add a row that opens something, with a chevron at the end. */
     Row addLinkRow(String label, @Nullable String subtitle, Runnable onClick) {
-        return buildRow(label, subtitle, false, text("›", 18, ExtraKeysStyle.KEY_HINT_TEXT_COLOR), null, onClick, null);
+        return addLinkRow(0, label, subtitle, onClick);
+    }
+
+    /** {@link #addLinkRow(String, String, Runnable)} with an icon, or 0 for none. */
+    Row addLinkRow(int icon, String label, @Nullable String subtitle, Runnable onClick) {
+        return buildRow(icon, label, subtitle, false, icon(R.drawable.ic_tb_chevron, ExtraKeysStyle.KEY_HINT_TEXT_COLOR), null, onClick, null);
     }
 
     /** Add a row with a switch, toggled by tapping anywhere on the row. */
@@ -357,7 +412,7 @@ final class TabBarPopup {
         Switch toggle = new Switch(mContext);
         int[][] states = {{android.R.attr.state_checked}, {}};
         toggle.setThumbTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.ACCENT_COLOR, 0xFFB0B0B8}));
-        toggle.setTrackTintList(new ColorStateList(states, new int[]{0x9980DEEA, 0xFF4A4A52}));
+        toggle.setTrackTintList(new ColorStateList(states, new int[]{ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x99), 0xFF4A4A52}));
         return addToggleRow(toggle, label, subtitle, withDot, checked, onToggle);
     }
 
@@ -377,18 +432,17 @@ final class TabBarPopup {
         toggle.setOnCheckedChangeListener((button, isChecked) -> {
             if (button.getTag() == null && onToggle != null) onToggle.onToggle(isChecked);
         });
-        return buildRow(label, subtitle, withDot, toggle, toggle, toggle::toggle, null);
+        return buildRow(0, label, subtitle, withDot, toggle, toggle, toggle::toggle, null);
     }
 
     /** Add a section label, like an account name or a settings group. */
     void addHeader(String text) {
         endGroup();
-        TextView header = text(text.toUpperCase(java.util.Locale.ROOT), 11, ExtraKeysStyle.ACCENT_COLOR);
-        header.setTypeface(null, Typeface.BOLD);
-        header.setLetterSpacing(0.06f);
+        TextView header = text(text, 13, ExtraKeysStyle.ACCENT_COLOR);
+        header.setTypeface(MEDIUM);
         header.setSingleLine(true);
         header.setEllipsize(TextUtils.TruncateAt.END);
-        header.setPadding(dp(6), dp(12), dp(6), dp(0));
+        header.setPadding(dp(8), dp(14), dp(8), dp(2));
         mList.addView(header);
     }
 
@@ -403,7 +457,7 @@ final class TabBarPopup {
         box.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable shape = new GradientDrawable();
         shape.setColor((color & 0x00FFFFFF) | 0x1F000000);
-        shape.setCornerRadius(dp(10));
+        shape.setCornerRadius(dp(16));
         box.setBackground(shape);
 
         TextView iconView = text(icon, 12, ExtraKeysStyle.ON_ACCENT_TEXT_COLOR);
@@ -443,8 +497,8 @@ final class TabBarPopup {
         view.setTextIsSelectable(true);
         view.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(GROUP_COLOR);
-        shape.setCornerRadius(dp(8));
+        shape.setColor(ExtraKeysStyle.GROUP_COLOR);
+        shape.setCornerRadius(dp(12));
         view.setBackground(shape);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         params.topMargin = dp(6);
@@ -457,7 +511,7 @@ final class TabBarPopup {
 
         LinearLayout row = new LinearLayout(mContext);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(12), dp(9), dp(12), dp(9));
+        row.setPadding(dp(16), dp(10), dp(16), dp(10));
 
         LinearLayout top = new LinearLayout(mContext);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -502,7 +556,85 @@ final class TabBarPopup {
         group().addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
-    /** Add small centered text at the end, like when the numbers were updated. */
+    /** How many tiles fit next to each other, from the width a sheet gets. */
+    private int tileColumns() {
+        return sheetWidth() >= dp(SHEET_WIDE_DP) ? 4 : 2;
+    }
+
+    /** Add large buttons in a grid of two columns, or four on wide screens. */
+    void addTiles(java.util.List<Tile> tiles) {
+        endGroup();
+        int columns = tileColumns();
+        LinearLayout row = null;
+        for (int i = 0; i < tiles.size(); i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(mContext);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                params.topMargin = dp(8);
+                mList.addView(row, params);
+            }
+            addTile(row, buildTile(tiles.get(i)), i % columns);
+        }
+        // Keep the last row's tiles the same size as the others
+        for (int i = tiles.size(); row != null && i % columns != 0; i++) addTile(row, new View(mContext), i % columns);
+    }
+
+    private void addTile(LinearLayout row, View tile, int column) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        if (column > 0) params.leftMargin = dp(8);
+        row.addView(tile, params);
+    }
+
+    private View buildTile(Tile tile) {
+        int textColor = tile.mOn ? ExtraKeysStyle.ON_ACCENT_TEXT_COLOR : ExtraKeysStyle.KEY_TEXT_COLOR;
+        LinearLayout view = new LinearLayout(mContext);
+        view.setOrientation(LinearLayout.HORIZONTAL);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setMinimumHeight(dp(64));
+        view.setPadding(dp(16), dp(10), dp(12), dp(10));
+        view.setBackground(pressable(shape(tile.mOn ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.KEY_COLOR, dp(22)), dp(22), textColor));
+
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        iconParams.rightMargin = dp(12);
+        view.addView(icon(tile.icon, tile.mOn ? textColor : ExtraKeysStyle.ACCENT_COLOR), iconParams);
+
+        LinearLayout texts = new LinearLayout(mContext);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView label = text(tile.label, 14, textColor);
+        label.setTypeface(MEDIUM);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(label);
+        if (!TextUtils.isEmpty(tile.status)) {
+            TextView status = text(tile.status, 12, tile.mOn ? textColor : ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
+            status.setSingleLine(true);
+            status.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(status);
+        }
+        view.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (tile.mDotColor != 0) {
+            View dot = new View(mContext);
+            dot.setBackground(shape(tile.mDotColor, dp(4)));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(8), dp(8));
+            params.leftMargin = dp(6);
+            view.addView(dot, params);
+        }
+
+        view.setOnClickListener(v -> tile.onClick.run());
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName((tile.mToggle ? Switch.class : android.widget.Button.class).getName());
+                info.setCheckable(tile.mToggle);
+                info.setChecked(tile.mToggle && tile.mOn);
+            }
+        });
+        return view;
+    }
+
     /** A grid of tappable cells, like a row of quick-pick emojis. Each tap runs {@code onPick}. */
     void addGrid(java.util.List<String> items, int columns, java.util.function.Consumer<String> onPick) {
         endGroup();
@@ -519,7 +651,7 @@ final class TabBarPopup {
             String item = items.get(i);
             TextView cell = text(item, 22, ExtraKeysStyle.KEY_TEXT_COLOR);
             cell.setGravity(Gravity.CENTER);
-            cell.setBackground(pressable(0, dp(8)));
+            cell.setBackground(pressable(0, dp(12)));
             cell.setOnClickListener(v -> onPick.accept(item));
             row.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         }
@@ -543,7 +675,7 @@ final class TabBarPopup {
             segment.setGravity(Gravity.CENTER);
             segment.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
             segment.setPadding(dp(6), dp(9), dp(6), dp(9));
-            segment.setBackground(pressable(on ? ExtraKeysStyle.ACCENT_COLOR : GROUP_COLOR, dp(8)));
+            segment.setBackground(pressable(on ? ExtraKeysStyle.ACCENT_COLOR : ExtraKeysStyle.GROUP_COLOR, dp(18)));
             segment.setOnClickListener(v -> onSelect.accept(index));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) params.leftMargin = dp(6);
@@ -552,6 +684,7 @@ final class TabBarPopup {
         mList.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
+    /** Add small centered text at the end, like when the numbers were updated. */
     void addFooter(String text) {
         endGroup();
         TextView footer = text(text, 11, ExtraKeysStyle.KEY_HINT_TEXT_COLOR);
@@ -576,7 +709,7 @@ final class TabBarPopup {
         input.setTextColor(ExtraKeysStyle.KEY_TEXT_COLOR);
         input.setHintTextColor(0xFF6E6E78);
         input.setHint(hint);
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setPadding(dp(16), dp(12), dp(16), dp(12));
         input.setImeOptions(EditorInfo.IME_ACTION_DONE);
         input.setInputType(password ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_CLASS_TEXT);
         if (Build.VERSION.SDK_INT >= 29) {
@@ -585,7 +718,7 @@ final class TabBarPopup {
             cursor.setSize(dp(2), dp(18));
             input.setTextCursorDrawable(cursor);
         }
-        input.setHighlightColor(0x6680DEEA);
+        input.setHighlightColor(ExtraKeysStyle.withAlpha(ExtraKeysStyle.ACCENT_COLOR, 0x66));
         if (text != null) {
             input.setText(text);
             input.setSelection(input.getText().length());
@@ -616,15 +749,14 @@ final class TabBarPopup {
             box.addView(eye);
         }
 
-        StateListDrawable states = new StateListDrawable();
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(GROUP_COLOR);
-        focused.setCornerRadius(dp(10));
+        focused.setColor(ExtraKeysStyle.GROUP_COLOR);
+        focused.setCornerRadius(dp(16));
         focused.setStroke(Math.max(1, dp(1.5f)), ExtraKeysStyle.ACCENT_COLOR);
         GradientDrawable normal = new GradientDrawable();
-        normal.setColor(GROUP_COLOR);
-        normal.setCornerRadius(dp(10));
-        normal.setStroke(Math.max(1, dp(1)), BORDER_COLOR);
+        normal.setColor(ExtraKeysStyle.GROUP_COLOR);
+        normal.setCornerRadius(dp(16));
+        normal.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.BORDER_COLOR);
         input.setBackground(null);
         box.setBackground(normal);
         input.setOnFocusChangeListener((v, hasFocus) -> box.setBackground(hasFocus ? focused : normal));
@@ -649,7 +781,7 @@ final class TabBarPopup {
             view.setGravity(Gravity.CENTER);
             view.setMinHeight(dp(40));
             view.setMinWidth(dp(64));
-            view.setPadding(dp(14), 0, dp(14), 0);
+            view.setPadding(dp(18), 0, dp(18), 0);
             int fill;
             switch (button.style) {
                 case Button.PRIMARY:
@@ -665,16 +797,7 @@ final class TabBarPopup {
                     view.setTextColor(ExtraKeysStyle.ACCENT_COLOR);
                     break;
             }
-            StateListDrawable states = new StateListDrawable();
-            GradientDrawable pressed = new GradientDrawable();
-            pressed.setColor(fill == 0 ? ExtraKeysStyle.KEY_PRESSED_COLOR : (fill & 0x00FFFFFF) | 0xB3000000);
-            pressed.setCornerRadius(dp(20));
-            states.addState(new int[]{android.R.attr.state_pressed}, pressed);
-            GradientDrawable normal = new GradientDrawable();
-            normal.setColor(fill);
-            normal.setCornerRadius(dp(20));
-            states.addState(new int[]{}, normal);
-            view.setBackground(states);
+            view.setBackground(pressable(shape(fill, dp(20)), dp(20), view.getCurrentTextColor()));
             view.setOnClickListener(v -> {
                 if (button.action != null) button.action.run();
             });
@@ -769,10 +892,27 @@ final class TabBarPopup {
         int[] size = popupSize();
         // Not focusable, so the keyboard stays up and keeps typing into the terminal. A tap
         // outside closes the popup and still reaches what is under it.
+        createWindow(size, R.style.TabBarPopupAnimation);
+        mWindow.setElevation(dp(10));
+        int[] position = popupPosition(size[0]);
+        // Grow out of the key
+        mRoot.setPivotX(Math.max(0, Math.min(size[0], mAnchorCenterX - position[0])));
+        mRoot.setPivotY(size[1]);
+        if (showWindow(Gravity.BOTTOM | Gravity.START, position[0], position[1])) fadeIn();
+    }
+
+    private void fadeIn() {
+        mRoot.setAlpha(0f);
+        mRoot.setScaleX(0.9f);
+        mRoot.setScaleY(0.9f);
+        mRoot.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator(2f));
+    }
+
+    private void createWindow(int[] size, int animation) {
         mWindow = new PopupWindow(mRoot, size[0], size[1], false);
         mWindow.setBackgroundDrawable(new ColorDrawable(0));
         mWindow.setOutsideTouchable(true);
-        mWindow.setElevation(dp(10));
+        mWindow.setAnimationStyle(animation);
         mWindow.setTouchInterceptor((v, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) {
                 sLastOutsideAnchor = mAnchor;
@@ -782,15 +922,176 @@ final class TabBarPopup {
         });
         mWindow.setOnDismissListener(() -> {
             sShowing.remove(this);
+            if (mSheetArea != null) mSheetArea.removeOnLayoutChangeListener(mSheetAreaListener);
             if (mOnDismiss != null) mOnDismiss.run();
         });
+    }
+
+    private boolean showWindow(int gravity, int x, int y) {
         sShowing.add(this);
-        int[] position = popupPosition(size[0]);
         try {
-            mWindow.showAtLocation(anchor, Gravity.BOTTOM | Gravity.START, position[0], position[1]);
+            mWindow.showAtLocation(mAnchor, gravity, x, y);
+            return true;
         } catch (Exception ignored) {
             // Activity going away
             sShowing.remove(this);
+            return false;
+        }
+    }
+
+    // ---- Bottom sheet ----
+
+    /** The part of the activity above the keyboard and navigation bar, whose bottom the sheet sits on. */
+    @Nullable private View mSheetArea;
+    private final View.OnLayoutChangeListener mSheetAreaListener = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+        // Rotated, or the keyboard opened or closed
+        if (r - l == oldR - oldL && b - t == oldB - oldT) return;
+        v.post(() -> {
+            if (!isShowing()) return;
+            if (mOnSheetResize != null) mOnSheetResize.run();
+            relayout();
+        });
+    };
+
+    /** Runs when the space for the sheet changes, to rebuild content that depends on its width. */
+    void setOnSheetResize(@Nullable Runnable onSheetResize) {
+        mOnSheetResize = onSheetResize;
+    }
+
+    @Nullable
+    private View sheetArea() {
+        return mContext instanceof android.app.Activity
+            ? ((android.app.Activity) mContext).findViewById(R.id.activity_termux_root_relative_layout) : null;
+    }
+
+    private int sheetWidth() {
+        View area = sheetArea();
+        int width = area != null && area.getWidth() > 0 ? area.getWidth() : screenWidth();
+        return Math.min(width, dp(SHEET_MAX_WIDTH_DP));
+    }
+
+    /** {width, height, distance from the window's bottom}. */
+    private int[] sheetBounds() {
+        int bottom = mRootView.getHeight();
+        if (mSheetArea != null) {
+            int[] location = new int[2];
+            mSheetArea.getLocationInWindow(location);
+            bottom = location[1] + mSheetArea.getHeight();
+        }
+        android.view.WindowInsets insets = mRootView.getRootWindowInsets();
+        int top = insets == null ? 0 : insets.getSystemWindowInsetTop();
+        int maxHeight = Math.max(dp(160), Math.min(Math.round(mRootView.getHeight() * 0.75f), bottom - top - dp(8)));
+        int width = sheetWidth();
+        int[] size = measure(width, width, maxHeight);
+        return new int[]{size[0], size[1], mRootView.getHeight() - bottom};
+    }
+
+    /**
+     * Show the panel as a sheet sliding up from the bottom of the activity. Like {@link #show} it
+     * doesn't take the focus, so the keyboard stays open. Swiping it down or tapping outside closes it.
+     */
+    void showSheet(View anchor) {
+        if (anchor == sLastOutsideAnchor && android.os.SystemClock.uptimeMillis() - sLastOutsideAt < RETAP_GUARD_MS) {
+            sLastOutsideAnchor = null;
+            return;
+        }
+        mAnchor = anchor;
+        trackAnchor();
+        if (mRootView == null) return;
+        mSheet = true;
+        mSheetArea = sheetArea();
+
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(ExtraKeysStyle.PANEL_COLOR);
+        float radius = dp(28);
+        background.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
+        background.setStroke(Math.max(1, dp(1)), ExtraKeysStyle.BORDER_COLOR);
+        mRoot.setClipToOutline(false);
+        mRoot.setBackground(background);
+
+        android.widget.FrameLayout handle = new android.widget.FrameLayout(mContext);
+        View bar = new View(mContext);
+        bar.setBackground(shape(ExtraKeysStyle.KEY_HINT_TEXT_COLOR, dp(2)));
+        handle.addView(bar, new android.widget.FrameLayout.LayoutParams(dp(32), dp(4), Gravity.CENTER));
+        // Screen readers can't swipe the sheet away
+        handle.setContentDescription(mContext.getString(R.string.action_close));
+        handle.setOnClickListener(v -> dismiss());
+        mRoot.addView(handle, 0, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
+
+        int[] bounds = sheetBounds();
+        createWindow(bounds, R.style.TabBarSheetAnimation);
+        if (!showWindow(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, bounds[2])) return;
+        if (mSheetArea != null) mSheetArea.addOnLayoutChangeListener(mSheetAreaListener);
+        mRoot.setTranslationY(bounds[1]);
+        mRoot.animate().translationY(0).setDuration(SHEET_ENTER_MS).setInterpolator(new DecelerateInterpolator(2.5f));
+    }
+
+    /** The panel's root view. While it is a sheet, dragging it down moves it and may close it. */
+    private final class Root extends LinearLayout {
+        private final int mTouchSlop;
+        private float mDownX;
+        private float mDownY;
+        private boolean mDragging;
+        private VelocityTracker mVelocity;
+
+        Root(Context context) {
+            super(context);
+            mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            return mSheet && track(event);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!mSheet) return super.onTouchEvent(event);
+            track(event);
+            return true;
+        }
+
+        /** Follow a touch, and return whether it is dragging the sheet. Uses screen positions, since the view itself moves. */
+        private boolean track(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    mDownX = event.getRawX();
+                    mDownY = event.getRawY();
+                    mDragging = false;
+                    if (mVelocity != null) mVelocity.recycle();
+                    mVelocity = VelocityTracker.obtain();
+                    break;
+                case MotionEvent.ACTION_MOVE: {
+                    float dy = event.getRawY() - mDownY;
+                    // Only once the list is at its top, otherwise the list scrolls
+                    if (!mDragging && dy > mTouchSlop && dy > Math.abs(event.getRawX() - mDownX) && mScroll.getScrollY() == 0) {
+                        mDragging = true;
+                        mDownY += mTouchSlop;
+                        dy -= mTouchSlop;
+                        animate().cancel();
+                    }
+                    if (mDragging) setTranslationY(Math.max(0, dy));
+                    break;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (mDragging) {
+                        mVelocity.computeCurrentVelocity(1000);
+                        boolean close = event.getActionMasked() == MotionEvent.ACTION_UP
+                            && (mVelocity.getYVelocity() > dp(800) || getTranslationY() > getHeight() * 0.3f);
+                        if (close) dismiss();
+                        else animate().translationY(0).setDuration(ENTER_MS);
+                    }
+                    mDragging = false;
+                    return false;
+            }
+            if (mVelocity != null) {
+                MotionEvent raw = MotionEvent.obtain(event);
+                raw.setLocation(event.getRawX(), event.getRawY());
+                mVelocity.addMovement(raw);
+                raw.recycle();
+            }
+            return mDragging;
         }
     }
 
@@ -818,10 +1119,14 @@ final class TabBarPopup {
             window.setBackgroundDrawable(new ColorDrawable(0));
             window.setLayout(size[0], ViewGroup.LayoutParams.WRAP_CONTENT);
             window.setDimAmount(0.8f);
+            window.setWindowAnimations(R.style.TabBarPopupAnimation);
             if (focusInput != null) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         }
         try {
             mDialog.show();
+            mRoot.setPivotX(size[0] / 2f);
+            mRoot.setPivotY(size[1] / 2f);
+            fadeIn();
         } catch (Exception ignored) {
             sShowing.remove(this);
             return;
@@ -844,6 +1149,11 @@ final class TabBarPopup {
     void relayout() {
         if (mWindow != null && mWindow.isShowing() && mRootView != null) {
             trackAnchor();
+            if (mSheet) {
+                int[] bounds = sheetBounds();
+                mWindow.update(0, bounds[2], bounds[0], bounds[1]);
+                return;
+            }
             int[] size = popupSize();
             int[] position = popupPosition(size[0]);
             // The window keeps the BOTTOM gravity it was shown with, so y stays measured from the bottom

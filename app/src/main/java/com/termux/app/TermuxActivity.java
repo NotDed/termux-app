@@ -45,6 +45,7 @@ import com.termux.app.terminal.SessionRestore;
 import com.termux.app.terminal.io.TerminalToolbarViewPager;
 import com.termux.app.terminal.TermuxTerminalSessionClient;
 import com.termux.app.terminal.TermuxTerminalViewClient;
+import com.termux.shared.terminal.io.extrakeys.ExtraKeysStyle;
 import com.termux.shared.terminal.io.extrakeys.ExtraKeysView;
 import com.termux.app.settings.properties.TermuxAppSharedProperties;
 import com.termux.shared.interact.TextInputDialogUtils;
@@ -199,6 +200,9 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
         super.onCreate(savedInstanceState);
 
+        // Wallpaper colors for the keys and the tab bar, before their views are made
+        ExtraKeysStyle.loadColors(this);
+
         setContentView(R.layout.activity_termux);
 
         // Load termux shared preferences
@@ -271,6 +275,12 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         if (mIsInvalidState) return;
 
         mIsVisible = true;
+
+        // The wallpaper may have changed while Termux was in the background
+        if (ExtraKeysStyle.loadColors(this)) {
+            reloadStyling();
+            if (mTermuxSessionsTabBarController != null) mTermuxSessionsTabBarController.restyle();
+        }
 
         if (mTermuxTerminalSessionClient != null)
             mTermuxTerminalSessionClient.onStart();
