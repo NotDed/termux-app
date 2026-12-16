@@ -35,6 +35,9 @@ final class SmoothnessLog {
     private static final double MS = 1_000_000.0;
 
     private static final List<String> LINES = new ArrayList<>();
+    private static final String KEY = "measure_smoothness";
+    /** Panels opened since Termux started. */
+    private static final java.util.Set<String> SEEN = new java.util.HashSet<>();
     private static boolean sEnabled;
     /** The panel that was opened last, until it starts moving. */
     @Nullable private static Watch sOpening;
@@ -46,7 +49,13 @@ final class SmoothnessLog {
         return sEnabled;
     }
 
-    static void setEnabled(boolean enabled) {
+    /** It stays on when Termux restarts, since opening a panel for the first time is what takes longest. */
+    static void load(Context context) {
+        sEnabled = TabBarFeatures.isEnabled(context, KEY, false);
+    }
+
+    static void setEnabled(Context context, boolean enabled) {
+        TabBarFeatures.prefs(context).edit().putBoolean(KEY, enabled).apply();
         sEnabled = enabled;
         if (enabled) LINES.clear();
     }
@@ -61,7 +70,8 @@ final class SmoothnessLog {
         Activity activity = (Activity) context;
         // What the next panel needs isn't the fault of the one before
         if (sWatching != null) sWatching.finish();
-        sOpening = new Watch(activity, name == null || name.isEmpty() ? "☰" : name, startNs, window != null ? window : activity.getWindow());
+        String title = name == null || name.isEmpty() ? "☰" : name;
+        sOpening = new Watch(activity, SEEN.add(title) ? title + " (first)" : title, startNs, window != null ? window : activity.getWindow());
         sWatching = sOpening;
         sOpening.start();
     }

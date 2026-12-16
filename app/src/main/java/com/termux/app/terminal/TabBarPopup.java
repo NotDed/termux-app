@@ -1650,6 +1650,10 @@ final class TabBarPopup {
      * @param focusInput An input to focus with the keyboard shown, or {@code null}.
      */
     void showModal(boolean cancelable, @Nullable EditText focusInput) {
+        if (sRehearsing) {
+            rehearse();
+            return;
+        }
         mSheetArea = sheetArea();
         onShowing();
         addHandle(cancelable);
@@ -1690,6 +1694,47 @@ final class TabBarPopup {
                 if (imm != null) imm.showSoftInput(focusInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
             }, 150);
         }
+    }
+
+    // ---- Getting ready before the first one is opened ----
+
+    /** Panels are built but not shown, see {@link #rehearse(Runnable)}. */
+    private static boolean sRehearsing;
+
+    static boolean isAnyShowing() {
+        return !sShowing.isEmpty() || !sClosing.isEmpty() || sOverAnotherScreen;
+    }
+
+    /**
+     * Build the panel {@code open} would show, without showing it. The first time, Android has to
+     * load the code and resources of everything in it, which is slow enough to be seen.
+     */
+    static void rehearse(Runnable open) {
+        sRehearsing = true;
+        try {
+            open.run();
+        } catch (Exception ignored) {
+            // It will be tried for real when it is opened
+        } finally {
+            sRehearsing = false;
+        }
+    }
+
+    /** Do everything that showing this panel needs, up to drawing it where nobody sees it. */
+    void rehearse() {
+        addHandle(true);
+        int width = sheetWidth(), height = measureHeight(width, modalMaxHeight());
+        mRoot.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        mRoot.layout(0, 0, width, height);
+        android.graphics.Picture picture = new android.graphics.Picture();
+        mRoot.draw(picture.beginRecording(width, height));
+        picture.endRecording();
+    }
+
+    /** The same for the window of the panels. */
+    static void rehearseWindow(Context context) {
+        Window window = new Dialog(context, R.style.TabBarSheetDialog).getWindow();
+        if (window != null) window.getDecorView();
     }
 
     /** Show this panel in the window of the one it was opened from. */

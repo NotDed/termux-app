@@ -587,7 +587,7 @@
     <string name="settings_key_logging">Log every key pressed</string>
     <string name="settings_key_logging_desc">For finding keyboard problems. Includes what you type</string>
     <string name="settings_smoothness">Measure smoothness</string>
-    <string name="settings_smoothness_desc">Times each panel you open, until Termux closes</string>
+    <string name="settings_smoothness_desc">Times each panel you open, also after restarting Termux</string>
     <string name="settings_smoothness_results">Smoothness results</string>
     <string name="settings_log_level">How much to log</string>
     <string name="settings_log_level_of">How much %1$s logs</string>

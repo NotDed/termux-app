@@ -51,6 +51,13 @@ public final class SettingsPanels {
         new SettingsPanels(activity).home();
     }
 
+    /** Each page, to build it ahead of time. None of them changes anything by being built. */
+    static java.util.List<Runnable> pages(TermuxActivity activity) {
+        SettingsPanels panels = new SettingsPanels(activity);
+        return Arrays.asList(panels::home, panels::look, () -> Themes.showPanel(activity), panels::bar, panels::terminal,
+            panels::keyboard, panels::sessions, panels::ai, panels::advanced, panels::about);
+    }
+
     // ---- Home ----
 
     private void home() {
@@ -256,7 +263,8 @@ public final class SettingsPanels {
                 mActivity.getTerminalView().setIsTerminalViewKeyLoggingEnabled(checked);
             });
 
-        panel.addSwitchRow(text(R.string.settings_smoothness), text(R.string.settings_smoothness_desc), false, SmoothnessLog.isEnabled(), SmoothnessLog::setEnabled);
+        panel.addSwitchRow(text(R.string.settings_smoothness), text(R.string.settings_smoothness_desc), false, SmoothnessLog.isEnabled(),
+            checked -> SmoothnessLog.setEnabled(mActivity, checked));
         panel.addLinkRow(text(R.string.settings_smoothness_results), null, () -> panel.navigate(this::advanced, this::smoothness));
 
         logLevel(panel, text(R.string.settings_log_level), mPreferences.getLogLevel(), level -> mPreferences.setLogLevel(mActivity, level));

@@ -180,6 +180,42 @@ public class TermuxSessionsTabBarController {
         });
 
         restyle();
+        SmoothnessLog.load(mActivity);
+        warmUp();
+    }
+
+    /** After starting, once the terminal has had its turn. */
+    private static final int WARM_UP_DELAY_MS = 1500;
+    private static final int WARM_UP_PAUSE_MS = 50;
+    private static boolean sWarmedUp;
+
+    /** Build the menus once while nothing else is going on, so opening them the first time is as quick as later. */
+    private void warmUp() {
+        if (sWarmedUp) return;
+        sWarmedUp = true;
+        java.util.ArrayDeque<Runnable> steps = new java.util.ArrayDeque<>();
+        steps.add(() -> TabBarPopup.rehearseWindow(mActivity));
+        steps.add(() -> {
+            TabBarPopup sheet = new TabBarPopup(mActivity, null);
+            fillToolsSheet(sheet);
+            sheet.rehearse();
+        });
+        steps.addAll(SettingsPanels.pages(mActivity));
+        mHandler.postDelayed(() -> warmUpNext(steps), WARM_UP_DELAY_MS);
+    }
+
+    private void warmUpNext(java.util.ArrayDeque<Runnable> steps) {
+        if (steps.isEmpty() || mActivity.isFinishing() || mActivity.isDestroyed()) return;
+        if (!mActivity.isVisible() || TabBarPopup.isAnyShowing()) {
+            mHandler.postDelayed(() -> warmUpNext(steps), WARM_UP_DELAY_MS);
+            return;
+        }
+        // One at a time and only when the main thread has nothing to do, so typing isn't held up
+        Looper.myQueue().addIdleHandler(() -> {
+            if (!TabBarPopup.isAnyShowing()) TabBarPopup.rehearse(steps.remove());
+            mHandler.postDelayed(() -> warmUpNext(steps), WARM_UP_PAUSE_MS);
+            return false;
+        });
     }
 
     private void styleKey(View key, Drawable background) {
