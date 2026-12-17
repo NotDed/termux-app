@@ -44,10 +44,17 @@ final class ExtraKeysGrid extends ViewGroup {
     static final class Cell {
         final String label;
         @Nullable final String hint;
+        /** Whether the key has long-press variants, shown with three dots. */
+        boolean variants;
 
         Cell(String label, @Nullable String hint) {
             this.label = label;
             this.hint = hint;
+        }
+
+        Cell withVariants(boolean variants) {
+            this.variants = variants;
+            return this;
         }
     }
 
@@ -135,6 +142,7 @@ final class ExtraKeysGrid extends ViewGroup {
                 key.setText(cell.label);
                 key.setAllCaps(allCaps);
                 key.setHintText(cell.hint);
+                key.setHasVariants(cell.variants);
                 key.setModifierState(r == selectedRow && k == selectedIndex, false);
                 key.setOnClickListener(v -> mListener.onTap(row, index));
                 key.setAccessibilityDelegate(new MoveActions(row, index));

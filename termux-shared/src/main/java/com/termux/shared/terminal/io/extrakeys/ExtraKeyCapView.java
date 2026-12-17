@@ -37,6 +37,8 @@ public class ExtraKeyCapView extends Button {
     private boolean mPressedVisual;
     private boolean mModifierActive;
     private boolean mModifierLocked;
+    /** Whether holding the key shows variants, marked with three small dots. */
+    private boolean mHasVariants;
 
     public ExtraKeyCapView(Context context) {
         super(context, null, 0);
@@ -75,6 +77,13 @@ public class ExtraKeyCapView extends Button {
     /** Set the label of the swipe-up popup key to show in the top right corner. */
     public void setHintText(@Nullable String hintText) {
         mHintText = TextUtils.isEmpty(hintText) ? null : hintText;
+        invalidate();
+    }
+
+    /** Mark the key as having variants to show when it's held. */
+    public void setHasVariants(boolean hasVariants) {
+        if (mHasVariants == hasVariants) return;
+        mHasVariants = hasVariants;
         invalidate();
     }
 
@@ -138,6 +147,15 @@ public class ExtraKeyCapView extends Button {
             float x = getWidth() - insetH - ExtraKeysStyle.dp(context, 3);
             float y = insetV + ExtraKeysStyle.dp(context, 1) - mHintPaint.ascent();
             canvas.drawText(mHintText, x, y, mHintPaint);
+        }
+
+        if (mHasVariants && !mModifierActive) {
+            float radius = ExtraKeysStyle.dp(context, 1.1f);
+            float gap = ExtraKeysStyle.dp(context, 3.2f);
+            float cx = getWidth() - insetH - ExtraKeysStyle.dp(context, 4) - radius;
+            float cy = getHeight() - insetV - ExtraKeysStyle.dp(context, 3.5f) - radius;
+            mHintPaint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 3; i++) canvas.drawCircle(cx - i * gap, cy, radius, mHintPaint);
         }
 
         if (mModifierLocked) {

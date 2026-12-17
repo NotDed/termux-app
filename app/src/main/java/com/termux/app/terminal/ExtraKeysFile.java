@@ -15,12 +15,14 @@ final class ExtraKeysFile {
 
     static final String PROPERTY = "extra-keys";
 
-    /** One extra key: a key name or a macro, with an optional label and swipe-up popup. */
+    /** One extra key: a key name or a macro, with an optional label, swipe-up popup and long-press variants. */
     static final class Key {
         String key = "";
         String macro = "";
         String display = "";
         Key popup;
+        /** Shown when the key is held. */
+        List<Key> variants = new ArrayList<>();
 
         Key copy() {
             Key copy = new Key();
@@ -28,6 +30,7 @@ final class ExtraKeysFile {
             copy.macro = macro;
             copy.display = display;
             copy.popup = popup == null ? null : popup.copy();
+            for (Key variant : variants) copy.variants.add(variant.copy());
             return copy;
         }
 
@@ -42,12 +45,17 @@ final class ExtraKeysFile {
         }
 
         Object toJson() throws Exception {
-            if (!isMacro() && display.isEmpty() && popup == null) return key;
+            if (!isMacro() && display.isEmpty() && popup == null && variants.isEmpty()) return key;
             JSONObject object = new JSONObject();
             if (isMacro()) object.put("macro", macro);
             else object.put("key", key);
             if (!display.isEmpty()) object.put("display", display);
             if (popup != null) object.put("popup", popup.toJson());
+            if (!variants.isEmpty()) {
+                JSONArray array = new JSONArray();
+                for (Key variant : variants) array.put(variant.toJson());
+                object.put("variants", array);
+            }
             return object;
         }
 
@@ -59,6 +67,9 @@ final class ExtraKeysFile {
                 key.macro = object.optString("macro", "");
                 key.display = object.optString("display", "");
                 if (object.has("popup") && !object.isNull("popup")) key.popup = fromJson(object.opt("popup"));
+                JSONArray variants = object.optJSONArray("variants");
+                if (variants != null)
+                    for (int i = 0; i < variants.length(); i++) key.variants.add(fromJson(variants.opt(i)));
             } else if (value != null) {
                 key.key = String.valueOf(value);
             }

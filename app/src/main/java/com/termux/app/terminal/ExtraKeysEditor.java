@@ -354,8 +354,9 @@ final class ExtraKeysEditor {
             List<ExtraKeysGrid.Cell> row = new ArrayList<>();
             for (int k = 0; k < mLayout.get(r).size(); k++) {
                 ExtraKeyButton button = buttons == null ? null : buttons[r][k];
-                row.add(button == null ? new ExtraKeysGrid.Cell(mLayout.get(r).get(k).label(), null)
-                    : new ExtraKeysGrid.Cell(button.getDisplay(), button.getPopup() == null ? null : button.getPopup().getDisplay()));
+                ExtraKeysGrid.Cell cell = button == null ? new ExtraKeysGrid.Cell(mLayout.get(r).get(k).label(), null)
+                    : new ExtraKeysGrid.Cell(button.getDisplay(), button.getPopup() == null ? null : button.getPopup().getDisplay());
+                row.add(cell.withVariants(!mLayout.get(r).get(k).variants.isEmpty()));
             }
             cells.add(row);
         }
@@ -400,6 +401,8 @@ final class ExtraKeysEditor {
                     setKey(row, index, edited);
                 });
             });
+        mOptions.addLinkRow(R.drawable.ic_tb_extra_keys, mActivity.getString(R.string.label_extra_keys_variants),
+            describeVariants(key), () -> showVariantsPage(row, index));
         mOptions.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_duplicate), TabBarPopup.Button.TEXT, () -> change(layout -> {
                 layout.get(row).add(index + 1, key.copy());
@@ -420,6 +423,71 @@ final class ExtraKeysEditor {
             layout.remove(row);
             return null;
         })));
+    }
+
+    private String describeVariants(ExtraKeysFile.Key key) {
+        if (key.variants.isEmpty()) return mActivity.getString(R.string.msg_extra_keys_no_popup);
+        StringBuilder labels = new StringBuilder();
+        for (ExtraKeysFile.Key variant : key.variants) labels.append(' ').append(variant.label());
+        return key.variants.size() + ":" + labels;
+    }
+
+    /** The keys shown when this one is held: drag to reorder, tap to change or remove, or add one. */
+    private void showVariantsPage(int row, int index) {
+        TabBarPopup page = new TabBarPopup(mActivity, null);
+        ExtraKeysFile.Key working = mLayout.get(row).get(index).copy();
+        int[] selected = {working.variants.isEmpty() ? -1 : 0};
+        Runnable[] render = new Runnable[1];
+        Runnable apply = () -> {
+            setKey(row, index, working.copy());
+            render[0].run();
+        };
+        render[0] = () -> {
+            page.clearRows();
+            page.addFooter(mActivity.getString(R.string.msg_extra_keys_variants_help));
+            if (!working.variants.isEmpty()) {
+                selected[0] = Math.max(0, Math.min(selected[0], working.variants.size() - 1));
+                ExtraKeysGrid grid = new ExtraKeysGrid(mActivity, false, new ExtraKeysGrid.Listener() {
+                    @Override
+                    public void onTap(int r, int i) {
+                        selected[0] = i;
+                        render[0].run();
+                    }
+
+                    @Override
+                    public void onMove(int fromRow, int fromIndex, int toRow, int toIndex) {
+                        working.variants.add(toIndex, working.variants.remove(fromIndex));
+                        selected[0] = toIndex;
+                        apply.run();
+                    }
+                });
+                List<ExtraKeysGrid.Cell> cells = new ArrayList<>();
+                for (ExtraKeysFile.Key variant : working.variants) cells.add(new ExtraKeysGrid.Cell(variant.label(), null));
+                grid.setRows(Collections.singletonList(cells), mActivity.getProperties().shouldExtraKeysTextBeAllCaps(), 0, selected[0]);
+                page.addContent(grid);
+                final int chosen = selected[0];
+                page.addButtons(
+                    new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_remove_variant), TabBarPopup.Button.DANGER, () -> {
+                        working.variants.remove(chosen);
+                        apply.run();
+                    }),
+                    new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_change_variant), TabBarPopup.Button.TEXT, () ->
+                        showActionPage(mActivity.getString(R.string.title_extra_keys_variant), working.variants.get(chosen).copy(), null, edited -> {
+                            working.variants.set(chosen, edited);
+                            apply.run();
+                        })));
+            }
+            if (working.variants.size() < ExtraKeyButton.MAX_VARIANTS) {
+                page.addButtons(new TabBarPopup.Button(mActivity.getString(R.string.action_extra_keys_add_variant), TabBarPopup.Button.PRIMARY, () ->
+                    showActionPage(mActivity.getString(R.string.title_extra_keys_variant), new ExtraKeysFile.Key(), null, added -> {
+                        working.variants.add(added);
+                        selected[0] = working.variants.size() - 1;
+                        apply.run();
+                    })));
+            }
+        };
+        addPage(mActivity.getString(R.string.label_extra_keys_variants), page.content());
+        render[0].run();
     }
 
     private void setKey(int row, int index, ExtraKeysFile.Key key) {

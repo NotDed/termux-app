@@ -30,6 +30,9 @@ import org.json.JSONObject;
  * `{key: 'KEY', popup: 'POPUP_KEY'}` or `{key: 'KEY', popup: {macro: 'KEY COMBINATION', display: 'Key combo'}}`.
  * For example `{key: 'HOME', popup: {KEY: 'END', ...}, ...}`.
  *
+ * A key can also have up to 8 `variants`, shown in a row above it while it's held:
+ * `{key: '-', variants: ['_', '|', {macro: 'CTRL c', display: '^C'}]}`. A tap still sends the key itself.
+ *
  * In advance json dict mode, the key can also have a custom display name that can be used as the
  * text to display on the button by defining the `display` key. The syntax is `{display: 'DISPLAY'}`.
  * For example {display: 'Custom name', ...}.
@@ -162,6 +165,14 @@ public class ExtraKeysInfo {
                     JSONObject popupJobject = normalizeKeyConfig(jobject.get(ExtraKeyButton.KEY_POPUP));
                     ExtraKeyButton popup = new ExtraKeyButton(popupJobject, extraKeyDisplayMap, extraKeyAliasMap);
                     button = new ExtraKeyButton(jobject, popup, extraKeyDisplayMap, extraKeyAliasMap);
+                }
+
+                JSONArray variants = jobject.optJSONArray(ExtraKeyButton.KEY_VARIANTS);
+                if (variants != null) {
+                    java.util.List<ExtraKeyButton> list = new java.util.ArrayList<>();
+                    for (int v = 0; v < variants.length(); v++)
+                        list.add(new ExtraKeyButton(normalizeKeyConfig(variants.get(v)), extraKeyDisplayMap, extraKeyAliasMap));
+                    button.setVariants(list);
                 }
 
                 buttons[i][j] = button;

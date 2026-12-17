@@ -214,6 +214,19 @@ public final class ExtraKeysView extends GridLayout {
     private SpecialButtonsLongHoldRunnable mSpecialButtonsLongHoldRunnable;
     private int mLongPressCount;
 
+    /** The row of variants shown while a key that has them is held, or {@code null}. */
+    @Nullable private PopupWindow mVariantsWindow;
+    @Nullable private android.widget.LinearLayout mVariantsRow;
+    private final List<ExtraKeyCapView> mVariantViews = new ArrayList<>();
+    /** The variant the finger is on, or -1 before it slides. */
+    private int mVariantSelected = -1;
+    /** Whether the finger has lifted, leaving the row open to tap. */
+    private boolean mVariantsSticky;
+    @Nullable private Runnable mVariantsRunnable;
+    /** Where the finger was when the row appeared, to tell a slide from a still hold. */
+    private float mVariantsStartX, mVariantsStartY;
+    private float mLastRawX, mLastRawY;
+
 
     public ExtraKeysView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -389,6 +402,7 @@ public final class ExtraKeysView extends GridLayout {
         for(SpecialButtonState state : mSpecialButtons.values())
             state.buttons = new ArrayList<>();
 
+        dismissVariants();
         removeAllViews();
         setBackgroundColor(ExtraKeysStyle.PANEL_COLOR);
 
@@ -416,6 +430,7 @@ public final class ExtraKeysView extends GridLayout {
                 button.setAllCaps(mButtonTextAllCaps);
                 if (buttonInfo.getPopup() != null)
                     button.setHintText(buttonInfo.getPopup().getDisplay());
+                button.setHasVariants(buttonInfo.hasVariants());
 
                 button.setOnClickListener(view -> {
                     performExtraKeyButtonHapticFeedback(view, buttonInfo, button);
@@ -425,16 +440,25 @@ public final class ExtraKeysView extends GridLayout {
                 button.setOnTouchListener((view, event) -> {
                     switch (event.getAction()) {
                         case MotionEvent.ACTION_DOWN:
+                            dismissVariants();
+                            mLastRawX = event.getRawX();
+                            mLastRawY = event.getRawY();
                             button.setPressedVisual(true);
                             // Sending a key turns the modifiers off, so remember them from before
                             mModifiersOnDown = getActiveModifiers(buttonInfo);
                             if (!isSpecial)
                                 showPreview(button, buttonInfo.getDisplay());
                             // Start long press scheduled executors which will be stopped in next MotionEvent
-                            startScheduledExecutors(view, buttonInfo, button);
+                            startScheduledExecutors(view, buttonInfo, button, keyRow, keyCol);
                             return true;
 
                         case MotionEvent.ACTION_MOVE:
+                            mLastRawX = event.getRawX();
+                            mLastRawY = event.getRawY();
+                            if (mVariantsWindow != null) {
+                                trackVariant(event.getRawX(), event.getRawY());
+                                return true;
+                            }
                             if (buttonInfo.getPopup() != null) {
                                 // Show popup on swipe up
                                 if (mPopupWindow == null && event.getY() < 0) {
@@ -454,6 +478,10 @@ public final class ExtraKeysView extends GridLayout {
                             button.setPressedVisual(false);
                             dismissPreview();
                             stopScheduledExecutors();
+                            if (mVariantsWindow != null) {
+                                dismissVariants();
+                                return true;
+                            }
                             if (mLongPressCount > 0)
                                 onExtraKeyUsed(buttonInfo, keyRow, keyCol, "hold", mLongPressCount);
                             return true;
@@ -462,6 +490,12 @@ public final class ExtraKeysView extends GridLayout {
                             button.setPressedVisual(false);
                             dismissPreview();
                             stopScheduledExecutors();
+                            if (mVariantsWindow != null) {
+                                // Slid onto one: send it. Held still: leave the row open to tap
+                                if (mVariantSelected >= 0) sendVariant(view, buttonInfo, button, mVariantSelected, keyRow, keyCol);
+                                else mVariantsSticky = true;
+                                return true;
+                            }
                             if (mPopupWindow != null) {
                                 if (buttonInfo.getPopup() != null)
                                     onExtraKeyUsed(buttonInfo.getPopup(), keyRow, keyCol, "swipe", 1);
@@ -567,10 +601,21 @@ public final class ExtraKeysView extends GridLayout {
     }
 
 
-    private void startScheduledExecutors(View view, ExtraKeyButton buttonInfo, Button button) {
+    private void startScheduledExecutors(View view, ExtraKeyButton buttonInfo, ExtraKeyCapView button, int row, int col) {
         stopScheduledExecutors();
         mLongPressCount = 0;
-        if (mRepetitiveKeys.contains(buttonInfo.getKey())) {
+        if (buttonInfo.hasVariants()) {
+            // Holding shows the variants, in place of repeating or locking
+            if (mHandler == null)
+                mHandler = new Handler(Looper.getMainLooper());
+            mVariantsRunnable = () -> {
+                mVariantsRunnable = null;
+                mLongPressCount++;
+                dismissPreview();
+                showVariants(view, buttonInfo, button, row, col);
+            };
+            mHandler.postDelayed(mVariantsRunnable, mLongPressTimeout);
+        } else if (mRepetitiveKeys.contains(buttonInfo.getKey())) {
             // Auto repeat key if long pressed until ACTION_UP stops it by calling stopScheduledExecutors.
             // Currently, only one (last) repeat key can run at a time. Old ones are stopped.
             mScheduledExecutor = Executors.newSingleThreadScheduledExecutor();
@@ -602,6 +647,125 @@ public final class ExtraKeysView extends GridLayout {
             mHandler.removeCallbacks(mSpecialButtonsLongHoldRunnable);
             mSpecialButtonsLongHoldRunnable = null;
         }
+
+        if (mVariantsRunnable != null && mHandler != null) {
+            mHandler.removeCallbacks(mVariantsRunnable);
+            mVariantsRunnable = null;
+        }
+    }
+
+    /** Show the variants of the held key in a row above it, or below it if the keys are at the top. */
+    private void showVariants(View view, ExtraKeyButton buttonInfo, ExtraKeyCapView button, int row, int col) {
+        List<ExtraKeyButton> variants = buttonInfo.getVariants();
+        int count = variants.size();
+        int pad = Math.round(ExtraKeysStyle.dp(getContext(), 4));
+        int keyHeight = view.getHeight();
+        int keyWidth = Math.min(view.getWidth(), (getWidth() - 2 * pad) / count);
+        if (keyWidth <= 0 || keyHeight <= 0) return;
+
+        android.widget.LinearLayout rowView = new android.widget.LinearLayout(getContext());
+        rowView.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        rowView.setPadding(pad, pad, pad, pad);
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(ExtraKeysStyle.SHEET_COLOR);
+        background.setCornerRadius(ExtraKeysStyle.dp(getContext(), ExtraKeysStyle.CORNER_RADIUS_DP + 2));
+        background.setStroke(Math.max(1, Math.round(ExtraKeysStyle.dp(getContext(), ExtraKeysStyle.STROKE_WIDTH_DP))),
+            ExtraKeysStyle.BORDER_COLOR);
+        rowView.setBackground(background);
+
+        mVariantViews.clear();
+        for (int i = 0; i < count; i++) {
+            ExtraKeyButton variant = variants.get(i);
+            ExtraKeyCapView cap = new ExtraKeyCapView(getContext());
+            cap.setText(variant.getDisplay());
+            cap.setAllCaps(mButtonTextAllCaps);
+            final int index = i;
+            cap.setOnClickListener(v -> {
+                if (mVariantsSticky) sendVariant(view, buttonInfo, button, index, row, col);
+            });
+            rowView.addView(cap, new android.widget.LinearLayout.LayoutParams(keyWidth, keyHeight));
+            mVariantViews.add(cap);
+        }
+
+        int total = keyWidth * count + 2 * pad;
+        int[] key = new int[2];
+        view.getLocationOnScreen(key);
+        int[] keys = new int[2];
+        getLocationOnScreen(keys);
+        // Centred over the key, kept inside the extra keys
+        int left = key[0] + view.getWidth() / 2 - total / 2;
+        left = Math.max(keys[0], Math.min(left, keys[0] + getWidth() - total));
+        int height = keyHeight + 2 * pad;
+
+        mVariantsRow = rowView;
+        mVariantSelected = -1;
+        mVariantsSticky = false;
+        mVariantsStartX = mLastRawX;
+        mVariantsStartY = mLastRawY;
+        mVariantsWindow = new PopupWindow(rowView, total, height, false);
+        mVariantsWindow.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        mVariantsWindow.setOutsideTouchable(true);
+        mVariantsWindow.setTouchable(true);
+        mVariantsWindow.setOnDismissListener(() -> {
+            mVariantsWindow = null;
+            mVariantsRow = null;
+            mVariantViews.clear();
+            mVariantSelected = -1;
+            mVariantsSticky = false;
+        });
+        try {
+            mVariantsWindow.showAsDropDown(view, left - key[0], hasRoomAbove(view, height + pad) ? -(keyHeight + height + pad) : 0);
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        } catch (Exception e) {
+            mVariantsWindow = null;
+            mVariantsRow = null;
+        }
+    }
+
+    /** Light up the variant under the finger once it slides. */
+    private void trackVariant(float rawX, float rawY) {
+        if (mVariantsRow == null || mVariantViews.isEmpty()) return;
+        if (mVariantSelected < 0) {
+            int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (Math.abs(rawX - mVariantsStartX) < slop && Math.abs(rawY - mVariantsStartY) < slop) return;
+        }
+        int[] location = new int[2];
+        mVariantViews.get(0).getLocationOnScreen(location);
+        int width = mVariantViews.get(0).getWidth();
+        if (width <= 0) return;
+        int index = (int) Math.floor((rawX - location[0]) / width);
+        index = Math.max(0, Math.min(index, mVariantViews.size() - 1));
+        if (index == mVariantSelected) return;
+        if (mVariantSelected >= 0) mVariantViews.get(mVariantSelected).setModifierState(false, false);
+        mVariantSelected = index;
+        mVariantViews.get(index).setModifierState(true, false);
+        mVariantsRow.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+    }
+
+    private void sendVariant(View view, ExtraKeyButton buttonInfo, Button button, int index, int row, int col) {
+        List<ExtraKeyButton> variants = buttonInfo.getVariants();
+        dismissVariants();
+        if (index < 0 || index >= variants.size()) return;
+        ExtraKeyButton variant = variants.get(index);
+        performExtraKeyButtonHapticFeedback(view, variant, button);
+        onExtraKeyUsed(variant, row, col, "variant", 1);
+        // Not counted as a hold, so special keys toggle as on a tap
+        mLongPressCount = 0;
+        onAnyExtraKeyButtonClick(view, variant, button);
+    }
+
+    /** Close the variants row if it's open. Returns whether it was. */
+    public boolean dismissVariants() {
+        if (mVariantsWindow == null) return false;
+        try {
+            mVariantsWindow.dismiss();
+        } catch (Exception ignored) {}
+        mVariantsWindow = null;
+        mVariantsRow = null;
+        mVariantViews.clear();
+        mVariantSelected = -1;
+        mVariantsSticky = false;
+        return true;
     }
 
     private class SpecialButtonsLongHoldRunnable implements Runnable {

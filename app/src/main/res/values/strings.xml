@@ -314,6 +314,12 @@
     <string name="msg_extra_keys_hint_label">Label, an emoji works too</string>
     <string name="label_extra_keys_popup">Swipe up</string>
     <string name="msg_extra_keys_no_popup">Nothing</string>
+    <string name="label_extra_keys_variants">Hold for variants</string>
+    <string name="title_extra_keys_variant">Variant</string>
+    <string name="msg_extra_keys_variants_help">Hold the key to show these above it. Slide onto one and let go, or let go first and tap one. A tap on the key still does what it does. Drag to reorder.</string>
+    <string name="action_extra_keys_add_variant">Add variant</string>
+    <string name="action_extra_keys_change_variant">Change</string>
+    <string name="action_extra_keys_remove_variant">Remove</string>
     <string name="msg_extra_keys_empty">Enter something first</string>
     <string name="msg_extra_keys_invalid">That can\'t be used, so nothing changed</string>
     <string name="msg_extra_keys_save_failed">Couldn\'t save them (%1$s)</string>
@@ -445,7 +451,16 @@
     <string name="msg_ssh_hint">tmux opens the session \"main\"</string>
     <string name="action_run">▶</string>
     <string name="msg_vpn_password_hint">Password</string>
-    <string name="msg_vpn_password_desc">Goes only to your VPN script, and is never saved.</string>
+    <string name="msg_vpn_password_desc">Goes only to your VPN script.</string>
+    <string name="label_vpn_remember">Remember password</string>
+    <string name="msg_vpn_remember">Saved encrypted on this device. You\'ll confirm with your fingerprint or screen lock each time.</string>
+    <string name="title_vpn_remember">Save the VPN password</string>
+    <string name="title_vpn_unlock">Turn on the VPN</string>
+    <string name="action_vpn_forget_password">Forget saved password</string>
+    <string name="msg_vpn_password_saved">The VPN connects with your fingerprint or screen lock</string>
+    <string name="msg_vpn_forget_after_failure">If it changed, forget it and type the new one</string>
+    <string name="msg_vpn_password_invalidated">Your fingerprints or screen lock changed, so the saved password was removed. Type it again.</string>
+    <string name="msg_vpn_password_unreadable">The saved password couldn\'t be read. Type it here.</string>
     <string name="msg_restore_tabs_desc">Untick the ones you don\'t want back.</string>
     <string name="msg_claude_usage_logged_out_action">Open %1$s</string>
 

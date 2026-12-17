@@ -155,6 +155,10 @@ public class TermuxSessionsTabBarController {
             KeyUsageLog.shortcut(mActivity, "vpn");
             mVpnToggleController.toggle();
         });
+        mVpnButton.setOnLongClickListener(v -> {
+            mVpnToggleController.showStatus();
+            return true;
+        });
 
         mForwardsButton = barRoot.findViewById(R.id.forwards_tab_button);
         mForwardsButton.setOnClickListener(v -> {
@@ -359,6 +363,7 @@ public class TermuxSessionsTabBarController {
      */
     private void updateToolsKey() {
         VpnToggleController.State vpnState = mVpnToggleController.getState();
+        ((ImageView) mVpnButton).setImageResource(vpnState == VpnToggleController.State.ON ? R.drawable.ic_tb_vpn_on : R.drawable.ic_tb_vpn);
         styleToggleKey(mVpnButton, vpnState == VpnToggleController.State.ON,
             vpnState == VpnToggleController.State.CONNECTING ? ExtraKeysStyle.WARN_COLOR : 0);
         styleToggleKey(mForwardsButton, mForwardsController.getActiveCount() > 0,
@@ -488,7 +493,7 @@ public class TermuxSessionsTabBarController {
         if (TabBarFeatures.isEnabled(mActivity, TabBarFeatures.VPN)) {
             VpnToggleController.State state = mVpnToggleController.getState();
             boolean connecting = state == VpnToggleController.State.CONNECTING;
-            tiles.add(new TabBarPopup.Tile(R.drawable.ic_tb_vpn, mActivity.getString(R.string.feature_vpn),
+            tiles.add(new TabBarPopup.Tile(state == VpnToggleController.State.ON ? R.drawable.ic_tb_vpn_on : R.drawable.ic_tb_vpn, mActivity.getString(R.string.feature_vpn),
                 mActivity.getString(connecting ? R.string.tile_vpn_connecting
                     : state == VpnToggleController.State.ON ? R.string.tile_vpn_on : R.string.tile_off), () -> {
                     sheet.navigate(this::showToolsSheet, () -> mVpnToggleController.toggle());

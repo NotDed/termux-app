@@ -26,8 +26,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Tab bar button that turns the user's VPN script ({@code ~/connect-vpn-termux.sh on|off}) on or
- * off in the background and shows its state. The password is asked for every time and is only
- * written to the script's stdin, never stored or logged.
+ * off in the background and shows its state. The password is only written to the script's stdin and never
+ * logged. If the user asks, it's saved encrypted by {@link VpnPasswordStore}, behind the fingerprint or screen lock.
  */
 public class VpnToggleController {
 
@@ -54,6 +54,8 @@ public class VpnToggleController {
     private Runnable mOnStateChanged;
     /** Runs once after the next successful "on" command, like opening an SSH host that needs the VPN. */
     private Runnable mOnConnected;
+    /** Whether the running "on" command used the saved password, so a failure can offer to forget it. */
+    private boolean mUsedSavedPassword;
     /** Extra work to run on every poll tick, like refreshing the port forwards. */
     private final java.util.List<Runnable> mTickListeners = new java.util.ArrayList<>();
 
@@ -71,7 +73,7 @@ public class VpnToggleController {
         mButton = button;
         mButton.setOnClickListener(v -> onClick());
         mButton.setOnLongClickListener(v -> {
-            showMessage(TabBarPopup.Kind.INFO, getStatusText());
+            showStatus();
             return true;
         });
         applyState(State.OFF);
@@ -108,6 +110,20 @@ public class VpnToggleController {
     private void showMessage(TabBarPopup.Kind kind, String message) {
         TabBarPopup popup = new TabBarPopup(mActivity, mActivity.getString(R.string.action_vpn));
         popup.addMessage(kind, message, null, null);
+        popup.show(anchor());
+    }
+
+    /** The state, with a way to forget the saved password if there is one. */
+    public void showStatus() {
+        TabBarPopup popup = new TabBarPopup(mActivity, mActivity.getString(R.string.action_vpn));
+        popup.addMessage(TabBarPopup.Kind.INFO, getStatusText(), null, null);
+        if (VpnPasswordStore.hasPassword(mActivity)) {
+            popup.addLinkRow(R.drawable.ic_tb_close, mActivity.getString(R.string.action_vpn_forget_password),
+                mActivity.getString(R.string.msg_vpn_password_saved), () -> {
+                    VpnPasswordStore.clear(mActivity);
+                    popup.dismiss();
+                });
+        }
         popup.show(anchor());
     }
 
@@ -154,9 +170,29 @@ public class VpnToggleController {
         askPasswordAndConnect();
     }
 
+    /** Use the saved password after the fingerprint or screen lock, else ask for it. */
     private void askPasswordAndConnect() {
+        if (!VpnPasswordStore.hasPassword(mActivity) || !VpnPasswordStore.isAvailable(mActivity)) {
+            askPassword(null);
+            return;
+        }
+        VpnPasswordStore.load(mActivity, mActivity.getString(R.string.title_vpn_unlock), (result, password) -> {
+            if (result == VpnPasswordStore.Result.OK && password != null) {
+                mUsedSavedPassword = true;
+                runScript("on", password);
+            } else if (result == VpnPasswordStore.Result.CANCELLED) {
+                mOnConnected = null;
+            } else {
+                askPassword(mActivity.getString(result == VpnPasswordStore.Result.INVALIDATED
+                    ? R.string.msg_vpn_password_invalidated : R.string.msg_vpn_password_unreadable));
+            }
+        });
+    }
+
+    private void askPassword(@androidx.annotation.Nullable String note) {
         TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.title_vpn_password));
         boolean[] connecting = {false};
+        boolean[] remember = {false};
         EditText[] holder = new EditText[1];
         Runnable connect = () -> {
             String password = holder[0].getText().toString();
@@ -164,10 +200,23 @@ public class VpnToggleController {
             holder[0].setText("");
             connecting[0] = true;
             panel.dismiss();
-            runScript("on", password);
+            if (!remember[0]) {
+                runScript("on", password);
+                return;
+            }
+            // Save first, while the prompt is up; connect whatever the answer
+            VpnPasswordStore.save(mActivity, mActivity.getString(R.string.title_vpn_remember), password, (result, unused) -> {
+                mUsedSavedPassword = result == VpnPasswordStore.Result.OK;
+                runScript("on", password);
+            });
         };
+        if (note != null) panel.addMessage(TabBarPopup.Kind.WARN, note, null, null);
         panel.addFooter(mActivity.getString(R.string.msg_vpn_password_desc));
         holder[0] = panel.addInput(mActivity.getString(R.string.msg_vpn_password_hint), null, true, connect);
+        if (VpnPasswordStore.isAvailable(mActivity)) {
+            panel.addCheckRow(mActivity.getString(R.string.label_vpn_remember), mActivity.getString(R.string.msg_vpn_remember),
+                false, checked -> remember[0] = checked);
+        }
         panel.addButtons(
             new TabBarPopup.Button(mActivity.getString(R.string.action_cancel), TabBarPopup.Button.TEXT, panel::cancel),
             new TabBarPopup.Button(mActivity.getString(R.string.action_vpn_connect), TabBarPopup.Button.PRIMARY, connect));
@@ -179,11 +228,18 @@ public class VpnToggleController {
     }
 
     /** Show why the VPN command failed, with the last lines of its output. */
-    private void showFailure(String output) {
+    private void showFailure(String output, boolean usedSavedPassword) {
         TabBarPopup panel = new TabBarPopup(mActivity, mActivity.getString(R.string.msg_vpn_failed));
         panel.addMessage(TabBarPopup.Kind.ERROR, output.isEmpty() ? mActivity.getString(R.string.msg_vpn_failed)
             : lastLine(output), null, null);
         if (output.contains("\n")) panel.addOutput(output);
+        if (usedSavedPassword && VpnPasswordStore.hasPassword(mActivity)) {
+            panel.addLinkRow(R.drawable.ic_tb_close, mActivity.getString(R.string.action_vpn_forget_password),
+                mActivity.getString(R.string.msg_vpn_forget_after_failure), () -> {
+                    VpnPasswordStore.clear(mActivity);
+                    panel.dismiss();
+                });
+        }
         if (ClaudeAiPanels.isEnabled(mActivity)) {
             panel.addButtons(
                 new TabBarPopup.Button(mActivity.getString(R.string.action_ai_diagnose), TabBarPopup.Button.TEXT, () -> {
@@ -202,6 +258,8 @@ public class VpnToggleController {
     /** Run the VPN script in the background. The password, if any, is only written to stdin. */
     private void runScript(String action, String password) {
         mCommandRunning = true;
+        final boolean usedSavedPassword = mUsedSavedPassword;
+        mUsedSavedPassword = false;
         if ("on".equals(action)) applyState(State.CONNECTING);
 
         mCommandExecutor.execute(() -> {
@@ -251,7 +309,7 @@ public class VpnToggleController {
                     onConnected.run();
                 }
                 // Success needs no message, the key color shows it
-                if (code != 0) showFailure(output);
+                if (code != 0) showFailure(output, usedSavedPassword);
                 refreshState();
             });
         });

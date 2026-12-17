@@ -8,7 +8,10 @@ import androidx.annotation.Nullable;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.stream.Collectors;
 
 public class ExtraKeyButton {
@@ -24,6 +27,12 @@ public class ExtraKeyButton {
 
     /** The key name for the nested dict to define popup extra key info if using a dict to define the extra key. {popup: {key: name, ...}, ...} */
     public static final String KEY_POPUP = "popup";
+
+    /** The JSON key for the keys shown when this one is held, like {@code variants: ['_', '|']}. */
+    public static final String KEY_VARIANTS = "variants";
+
+    /** The most variants a key can have. */
+    public static final int MAX_VARIANTS = 8;
 
 
     /**
@@ -47,6 +56,10 @@ public class ExtraKeyButton {
      */
     @Nullable
     private final ExtraKeyButton popup;
+
+    /** The keys shown when this one is held, empty if none. */
+    @NonNull
+    private List<ExtraKeyButton> variants = Collections.emptyList();
 
 
     /**
@@ -139,6 +152,21 @@ public class ExtraKeyButton {
     @Nullable
     public ExtraKeyButton getPopup() {
         return popup;
+    }
+
+    /** The keys shown when this one is held, empty if none. */
+    @NonNull
+    public List<ExtraKeyButton> getVariants() {
+        return variants;
+    }
+
+    public boolean hasVariants() {
+        return !variants.isEmpty();
+    }
+
+    void setVariants(@NonNull List<ExtraKeyButton> variants) {
+        this.variants = variants.isEmpty() ? Collections.<ExtraKeyButton>emptyList()
+            : Collections.unmodifiableList(new ArrayList<>(variants.subList(0, Math.min(variants.size(), MAX_VARIANTS))));
     }
 
     /**
